@@ -17,12 +17,14 @@ Notes for the next development round. Nothing here has been implemented yet.
 
 ## Known small issues (found in testing)
 
-4. **Small touch targets on 360px phones:** choice tiles are ~41px tall and drag drop-zones ~26px (target: ≥44px). Option: fewer options per control on small screens, or let these controls take a double-height cell.
-5. **Matolcsy map is simplified:** only 5 stylised regions, not real county borders. Option: proper simplified SVG of the 19 counties + Budapest, offering 4–5 highlighted counties per command.
-6. **Tap-count pause splits the count:** the count is sent after 1s without a tap, so pausing in the middle sends two partial counts. Fix: show the target and a "Kész" confirm, or keep counting until the right number is reached / 2s idle.
-7. Long choice/drag values (>12 chars) shrink to ~8px on 360px phones – keep values short or validate a lower limit in `validate-content`.
-8. Emoji look depends on the phone font (fine on iOS/Android; just keep it in mind).
-9. E2E logs a few non-fatal bot errors during level transitions (controls disappearing mid-gesture) – harmless, but could be cleaned up so the logs stay quiet.
+4. **Drag item too small to grab (all phone sizes, seen on a real phone):** in the drag control the thing you pick up (e.g. the money / company) is too small to tap, even on bigger phones. The drop targets are big enough.
+   - Tip: make the draggable item much bigger everywhere (e.g. ≥ 64×64px, or fill most of the left half of the card), and enlarge its invisible hit area beyond the visible icon. Leave the drop targets as they are.
+5. **Small touch targets on 360px phones:** choice tiles are ~41px tall (target: ≥44px). Option: fewer options per control on small screens, or let these controls take a double-height cell.
+6. **Matolcsy map is simplified:** only 5 stylised regions, not real county borders. Option: proper simplified SVG of the 19 counties + Budapest, offering 4–5 highlighted counties per command.
+7. **Tap-count pause splits the count:** the count is sent after 1s without a tap, so pausing in the middle sends two partial counts. Fix: show the target and a "Kész" confirm, or keep counting until the right number is reached / 2s idle.
+8. Long choice/drag values (>12 chars) shrink to ~8px on 360px phones – keep values short or validate a lower limit in `validate-content`.
+9. Emoji look depends on the phone font (fine on iOS/Android; just keep it in mind).
+10. E2E logs a few non-fatal bot errors during level transitions (controls disappearing mid-gesture) – harmless, but could be cleaned up so the logs stay quiet.
 
 ## How to pick this up
 
