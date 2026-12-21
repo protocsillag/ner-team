@@ -1,4 +1,5 @@
-// Vezérlők (gomb, kapcsoló, tekerő, csúszka) – DOM + Pointer Events.
+// Vezérlők (gomb, kapcsoló, tekerő, csúszka, választó, tartás, húzás, koppintásszám, ráhúzás,
+// aláírás, tekerés, számbillentyűzet) – DOM + Pointer Events (érintés és egér is).
 (function () {
   'use strict';
 
@@ -206,7 +207,506 @@
     return { el: card, tape, setState(v) { state = v | 0; render(); }, getState: () => state, isBusy: () => !!drag };
   }
 
-  const makers = { button: makeButton, toggle: makeToggle, dial: makeDial, slider: makeSlider };
+  // ===================== Új, pillanatnyi vezérlők =====================
+  const sfx = (k) => { if (window.NerSound && NerSound[k]) NerSound[k](); };
+  const svgNS = 'http://www.w3.org/2000/svg';
+  function s(tag, attrs) { const e = document.createElementNS(svgNS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); return e; }
+  /** Egysoros szöveg kicsinyítése, amíg kifér (szót nem tördelünk). */
+  function fitLine(el, max, min) {
+    if (!el || !el.isConnected) return;
+    let size = max;
+    el.style.fontSize = size + 'px';
+    if (!el.clientWidth) return;
+    while (size > min && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) { size -= 0.5; el.style.fontSize = size + 'px'; }
+  }
+  /** Egy csoport közös betűmérete: a legkisebb, amire mindegyik kifér. */
+  function fitGroup(els, max, min) {
+    let size = max;
+    for (const el of els) { fitLine(el, size, min); const f = parseFloat(el.style.fontSize) || max; if (f < size) size = f; }
+    for (const el of els) el.style.fontSize = size + 'px';
+  }
+  function capture(el, e) { try { el.setPointerCapture(e.pointerId); } catch (_) {} }
+  function bump(el, cls, ms) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms || 400); }
+
+  // Magyarország stilizált körvonala (100×62-es nézetben) és az 5 régió: ÉNy, DNy, közép, ÉK, DK.
+  const HU_OUTLINE = '3,24 9,16 17,13 24,9 33,10 41,7 47,11 53,5 60,4 68,6 76,4 84,7 91,8 97,13 95,20 89,26 86,33 80,40 77,47 70,53 61,55 52,58 44,56 36,57 29,55 22,51 15,47 10,41 6,34';
+  const HU_REGIONS = [
+    { x: 0, y: 0, w: 34, h: 30, lx: 19, ly: 21 },
+    { x: 0, y: 30, w: 34, h: 32, lx: 20, ly: 44 },
+    { x: 34, y: 0, w: 26, h: 62, lx: 47, ly: 37 },
+    { x: 60, y: 0, w: 40, h: 30, lx: 79, ly: 19 },
+    { x: 60, y: 30, w: 40, h: 32, lx: 71, ly: 43 },
+  ];
+  let uid = 0;
+
+  function makeChoiceMap(ctrl, commit, card, body) {
+    const id = 'hu' + (++uid);
+    const svg = s('svg', { viewBox: '0 0 100 62', class: 'hu-map', preserveAspectRatio: 'xMidYMid meet', role: 'group', 'aria-label': ctrl.label });
+    const defs = s('defs');
+    const cp = s('clipPath', { id });
+    cp.appendChild(s('polygon', { points: HU_OUTLINE }));
+    defs.appendChild(cp);
+    svg.appendChild(defs);
+    svg.appendChild(s('polygon', { points: HU_OUTLINE, class: 'hu-shadow', transform: 'translate(0.8 1.4)' }));
+    const g = s('g', { 'clip-path': `url(#${id})` });
+    const regions = HU_REGIONS.map((r, i) => {
+      const rect = s('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'hu-reg r' + i, 'data-i': i });
+      g.appendChild(rect);
+      return rect;
+    });
+    svg.appendChild(g);
+    // díszítés: Duna, Tisza, Balaton (nem kattintható)
+    svg.appendChild(s('polyline', { points: '41,7 46,12 46,22 45,32 44,44 45,57', class: 'hu-river' }));
+    svg.appendChild(s('polyline', { points: '84,7 78,16 70,24 67,34 66,44 64,55', class: 'hu-river' }));
+    svg.appendChild(s('ellipse', { cx: 27, cy: 33, rx: 7, ry: 2, transform: 'rotate(-28 27 33)', class: 'hu-lake' }));
+    svg.appendChild(s('polygon', { points: HU_OUTLINE, class: 'hu-border' }));
+    HU_REGIONS.forEach((r, i) => {
+      const t = s('text', { x: r.lx, y: r.ly, class: 'hu-lab', 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
+      t.textContent = ctrl.values[i];
+      svg.appendChild(t);
+    });
+    body.appendChild(svg);
+    svg.addEventListener('pointerdown', (e) => {
+      const r = e.target.closest && e.target.closest('.hu-reg');
+      if (!r) return;
+      e.preventDefault();
+      const i = Number(r.getAttribute('data-i'));
+      bump(r, 'hit', 450);
+      commit(i);
+    });
+    return {};
+  }
+
+  function makeChoice(ctrl, commit) {
+    const { card, body, tape } = baseCard(ctrl);
+    if (ctrl.layout === 'map') {
+      makeChoiceMap(ctrl, commit, card, body);
+      return { el: card, tape, setState() {}, isBusy: () => false };
+    }
+    const wrap = h('div', 'choice');
+    wrap.dataset.n = String(ctrl.values.length);
+    const texts = [];
+    ctrl.values.forEach((v, i) => {
+      const b = h('button', 'opt');
+      b.type = 'button';
+      b.dataset.i = i;
+      if (ctrl.icons && ctrl.icons[i]) b.appendChild(h('span', 'opt-ico', ctrl.icons[i]));
+      const t = h('span', 'opt-txt', v);
+      texts.push(t);
+      b.appendChild(t);
+      b.addEventListener('pointerdown', () => b.classList.add('down'));
+      const up = () => b.classList.remove('down');
+      b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
+      b.addEventListener('click', (e) => { e.preventDefault(); bump(b, 'hit', 450); commit(i); });
+      wrap.appendChild(b);
+    });
+    body.appendChild(wrap);
+    return { el: card, tape, setState() {}, isBusy: () => false, fit() { fitGroup(texts, 16, 8); } };
+  }
+
+  function makeHold(ctrl, commit) {
+    const { card, body, tape } = baseCard(ctrl);
+    const ms = ctrl.ms || 1800;
+    const btn = h('button', 'hold-btn');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', ctrl.label);
+    const ring = s('svg', { viewBox: '0 0 100 100', class: 'ring' });
+    ring.appendChild(s('circle', { cx: 50, cy: 50, r: 45, class: 'ring-bg' }));
+    const fg = s('circle', { cx: 50, cy: 50, r: 45, class: 'ring-fg', pathLength: 100, 'stroke-dasharray': 100, 'stroke-dashoffset': 100 });
+    ring.appendChild(fg);
+    btn.appendChild(ring);
+    btn.appendChild(h('span', 'hold-ico', ctrl.icon || '✋'));
+    const txt = h('span', 'hold-txt', 'TARTSD');
+    btn.appendChild(txt);
+    body.appendChild(btn);
+    let t0 = 0; let pid = null; let raf = 0; let done = false;
+    function set(p) { fg.setAttribute('stroke-dashoffset', String(100 - 100 * Math.min(1, p))); card.style.setProperty('--hold', Math.min(1, p).toFixed(3)); }
+    function loop() {
+      if (pid == null) return;
+      const p = (performance.now() - t0) / ms;
+      set(p);
+      if (p >= 1 && !done) {
+        done = true;
+        card.classList.remove('holding'); card.classList.add('held');
+        txt.textContent = 'KÉSZ!';
+        commit(null);
+        setTimeout(() => { card.classList.remove('held'); txt.textContent = 'TARTSD'; if (pid == null) set(0); }, 600);
+        return;
+      }
+      raf = requestAnimationFrame(loop);
+    }
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (pid != null) return;
+      capture(btn, e);
+      pid = e.pointerId; t0 = performance.now(); done = false;
+      card.classList.add('holding');
+      sfx('click');
+      raf = requestAnimationFrame(loop);
+    });
+    const end = (e) => {
+      if (e.pointerId !== pid) return;
+      pid = null; cancelAnimationFrame(raf);
+      card.classList.remove('holding');
+      if (!done) { set(0); bump(card, 'reset', 300); }
+      else setTimeout(() => set(0), 600);
+    };
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    return { el: card, tape, setState() {}, isBusy: () => pid != null };
+  }
+
+  const ARROWS = { up: '▲', down: '▼', left: '◀', right: '▶' };
+  function makeSwipe(ctrl, commit) {
+    const { card, body, tape } = baseCard(ctrl);
+    const pad = h('div', 'swipe-pad');
+    const dirs = ctrl.dirs || ['right'];
+    pad.dataset.dirs = dirs.join(' ');
+    pad.setAttribute('aria-label', ctrl.label);
+    const vert = dirs.some((d) => d === 'up' || d === 'down');
+    const horiz = dirs.some((d) => d === 'left' || d === 'right');
+    if (vert) pad.appendChild(h('div', 'sw-track sw-v'));
+    if (horiz) pad.appendChild(h('div', 'sw-track sw-h'));
+    const labs = [];
+    dirs.forEach((d, i) => {
+      const a = h('span', 'sw-arrow sw-' + d, ARROWS[d]);
+      pad.appendChild(a);
+      if (ctrl.values) { const l = h('span', 'sw-lab sw-lab-' + d, ctrl.values[i]); labs.push(l); pad.appendChild(l); }
+    });
+    if (!ctrl.values) pad.classList.add('single');
+    const token = h('div', 'sw-token', ctrl.icon || '👉');
+    pad.appendChild(token);
+    body.appendChild(pad);
+    let drag = null;
+    function place(dx, dy) { token.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; }
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (drag) return;
+      capture(pad, e);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      token.classList.remove('fly', 'back');
+      card.classList.add('active');
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const r = pad.getBoundingClientRect();
+      const dx = Math.max(-r.width / 2, Math.min(r.width / 2, e.clientX - drag.x));
+      const dy = Math.max(-r.height / 2, Math.min(r.height / 2, e.clientY - drag.y));
+      place(dx, dy);
+    });
+    const end = (e, cancel) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d0 = drag; drag = null;
+      card.classList.remove('active');
+      const r = pad.getBoundingClientRect();
+      const dx = e.clientX - d0.x; const dy = e.clientY - d0.y;
+      const horizMove = Math.abs(dx) >= Math.abs(dy);
+      const dist = horizMove ? Math.abs(dx) : Math.abs(dy);
+      const need = Math.max(24, 0.28 * (horizMove ? r.width : r.height));
+      const dir = horizMove ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      const idx = dirs.indexOf(dir);
+      if (!cancel && dist >= need && idx >= 0) {
+        const fx = { left: [-r.width, 0], right: [r.width, 0], up: [0, -r.height], down: [0, r.height] }[dir];
+        token.classList.add('fly');
+        place(fx[0], fx[1]);
+        sfx('whoosh');
+        commit(ctrl.values ? idx : 0);
+        setTimeout(() => { token.classList.remove('fly'); token.classList.add('back'); place(0, 0); }, 320);
+      } else {
+        if (!cancel && dist >= need) { bump(card, 'miss', 600); }
+        token.classList.add('back');
+        place(0, 0);
+      }
+    };
+    pad.addEventListener('pointerup', (e) => end(e, false));
+    pad.addEventListener('pointercancel', (e) => end(e, true));
+    return { el: card, tape, setState() {}, isBusy: () => !!drag, fit() { fitGroup(labs, 13, 8); } };
+  }
+
+  /** Számláló, ami tétlenség után beküldi az értékét (koppintásszám, tekerés). */
+  function idleSubmitter(ms, onSubmit) {
+    let t = 0;
+    return { kick() { clearTimeout(t); t = setTimeout(onSubmit, ms); }, cancel() { clearTimeout(t); t = 0; }, get pending() { return !!t; } };
+  }
+
+  function makeTapcount(ctrl, commit) {
+    const { card, body, tape } = baseCard(ctrl);
+    const wrap = h('div', 'tapc');
+    const btn = h('button', 'tap-btn');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', ctrl.label);
+    btn.appendChild(h('span', 'tap-ico', ctrl.icon || '👆'));
+    const cnt = h('div', 'tap-count');
+    const num = h('b', null, '0');
+    cnt.appendChild(num);
+    cnt.appendChild(h('small', null, 'db'));
+    wrap.appendChild(btn); wrap.appendChild(cnt);
+    body.appendChild(wrap);
+    let n = 0; let sentT = 0;
+    const sub = idleSubmitter(1000, () => {
+      const v = n; n = 0;
+      if (v > 0) { cnt.classList.add('sent'); commit(v); sentT = setTimeout(() => { cnt.classList.remove('sent'); if (!n) num.textContent = '0'; }, 450); }
+    });
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      clearTimeout(sentT); cnt.classList.remove('sent'); // új számolás azonnal indulhat
+      n++;
+      num.textContent = String(n);
+      bump(btn, 'stamp', 160);
+      bump(cnt, 'pop', 200);
+      sfx('click');
+      const fly = h('span', 'tap-fly', ctrl.icon || '👆');
+      wrap.appendChild(fly);
+      setTimeout(() => fly.remove(), 600);
+      sub.kick();
+    });
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    return { el: card, tape, setState() {}, isBusy: () => sub.pending };
+  }
+
+  function makeDrag(ctrl, commit) {
+    const { card, body, tape } = baseCard(ctrl);
+    const wrap = h('div', 'dragc');
+    const home = h('div', 'drag-home');
+    const item = h('div', 'drag-item', ctrl.icon || '💰');
+    home.appendChild(item);
+    home.appendChild(h('span', 'drag-hint', 'húzd ➜'));
+    const targets = h('div', 'drag-targets');
+    const labels = [];
+    const drops = ctrl.values.map((v, i) => {
+      const d = h('div', 'drop');
+      d.dataset.i = i;
+      if (ctrl.icons && ctrl.icons[i]) d.appendChild(h('span', 'drop-ico', ctrl.icons[i]));
+      const l = h('span', 'drop-txt', v);
+      labels.push(l);
+      d.appendChild(l);
+      targets.appendChild(d);
+      return d;
+    });
+    wrap.appendChild(home); wrap.appendChild(targets);
+    body.appendChild(wrap);
+    let drag = null;
+    function over(x, y) {
+      for (let i = 0; i < drops.length; i++) {
+        const r = drops[i].getBoundingClientRect();
+        if (x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 6 && y <= r.bottom + 4) return i;
+      }
+      return -1;
+    }
+    home.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (drag) return;
+      capture(home, e);
+      item.classList.remove('back', 'drop-in');
+      item.style.transform = '';
+      const r = item.getBoundingClientRect();
+      drag = { id: e.pointerId, ox: r.left + r.width / 2, oy: r.top + r.height / 2, hit: -1 };
+      item.classList.add('dragging');
+      card.classList.add('active');
+      move(e);
+    });
+    function move(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      item.style.transform = `translate(${e.clientX - drag.ox}px, ${e.clientY - drag.oy}px) scale(1.1)`;
+      const hit = over(e.clientX, e.clientY);
+      if (hit !== drag.hit) { drag.hit = hit; drops.forEach((d, i) => d.classList.toggle('hover', i === hit)); if (hit >= 0) sfx('click'); }
+    }
+    home.addEventListener('pointermove', move);
+    const end = (e, cancel) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const hit = cancel ? -1 : over(e.clientX, e.clientY);
+      drag = null;
+      card.classList.remove('active');
+      item.classList.remove('dragging');
+      drops.forEach((d) => d.classList.remove('hover'));
+      if (hit >= 0) {
+        item.classList.add('drop-in');
+        bump(drops[hit], 'hit', 500);
+        commit(hit);
+        setTimeout(() => { if (drag) return; item.classList.remove('drop-in'); item.classList.add('back'); item.style.transform = ''; }, 260);
+      } else { item.classList.add('back'); item.style.transform = ''; }
+    };
+    home.addEventListener('pointerup', (e) => end(e, false));
+    home.addEventListener('pointercancel', (e) => end(e, true));
+    const overflowing = () => labels.some((l) => l.scrollWidth > l.clientWidth);
+    return {
+      el: card, tape, setState() {}, isBusy: () => !!drag,
+      fit() {
+        // ha az ikonokkal nem fér ki a felirat, az ikonok eltűnnek
+        wrap.classList.remove('noico');
+        fitGroup(labels, 15, 9);
+        if (overflowing()) { wrap.classList.add('noico'); fitGroup(labels, 15, 8); }
+      },
+    };
+  }
+
+  function makeSign(ctrl, commit) {
+    const { card, body, tape } = baseCard(ctrl);
+    const pad = h('div', 'sign-pad');
+    pad.setAttribute('aria-label', ctrl.label);
+    const hint = h('span', 'sign-hint', ctrl.hint || 'Aláírás');
+    pad.appendChild(hint);
+    pad.appendChild(h('span', 'sign-x', '✗'));
+    pad.appendChild(h('div', 'sign-line'));
+    const cv = h('canvas');
+    pad.appendChild(cv);
+    const meter = h('div', 'sign-meter'); const mi = h('i'); meter.appendChild(mi); pad.appendChild(meter);
+    const stamp = h('div', 'sign-stamp', 'ALÁÍRVA');
+    pad.appendChild(stamp);
+    body.appendChild(pad);
+    // done: kész az aláírás; a vonás hátralévő részét (felengedésig) figyelmen kívül hagyjuk
+    let ctx = null; let len = 0; let minX = Infinity; let maxX = -Infinity; let last = null; let pid = null; let done = false; let resetT = 0;
+    const fade = idleSubmitter(1400, () => reset());
+    function size() {
+      const r = pad.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+      ctx = cv.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1b3fa0'; ctx.lineWidth = 3;
+    }
+    function reset() {
+      len = 0; minX = Infinity; maxX = -Infinity; done = false;
+      if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
+      mi.style.width = '0%';
+      pad.classList.remove('signed');
+    }
+    function progress() {
+      const r = pad.getBoundingClientRect();
+      const p = Math.min(len / (1.8 * r.width), (maxX - minX) / (0.45 * r.width), 1);
+      return Math.max(0, p);
+    }
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (pid != null) return;
+      if (done) { clearTimeout(resetT); reset(); } // új aláírás azonnal kezdhető
+      capture(pad, e);
+      if (!ctx || cv.width !== Math.round(pad.getBoundingClientRect().width * (window.devicePixelRatio || 1))) { size(); len = 0; }
+      pid = e.pointerId; fade.cancel();
+      const r = pad.getBoundingClientRect();
+      last = { x: e.clientX - r.left, y: e.clientY - r.top };
+      minX = Math.min(minX, last.x); maxX = Math.max(maxX, last.x);
+      card.classList.add('active');
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== pid || done) return;
+      const r = pad.getBoundingClientRect();
+      const p = { x: e.clientX - r.left, y: e.clientY - r.top };
+      const d = Math.hypot(p.x - last.x, p.y - last.y);
+      if (d < 1) return;
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      len += d; minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      last = p;
+      const pr = progress();
+      mi.style.width = (pr * 100).toFixed(0) + '%';
+      if (pr >= 1) {
+        done = true;
+        pad.classList.add('signed');
+        sfx('clack');
+        commit(null);
+        resetT = setTimeout(() => { if (pid == null) reset(); }, 700);
+      }
+    });
+    const end = (e) => {
+      if (e.pointerId !== pid) return;
+      pid = null; card.classList.remove('active');
+      if (!done) fade.kick();
+      else { clearTimeout(resetT); resetT = setTimeout(reset, 500); }
+    };
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', end);
+    return { el: card, tape, setState() {}, isBusy: () => pid != null, fit() { size(); reset(); fitLine(hint, 15, 9); } };
+  }
+
+  function makeCrank(ctrl, commit) {
+    const { card, body, tape } = baseCard(ctrl);
+    const wrap = h('div', 'crankc');
+    const wheel = h('div', 'crank-wheel');
+    wheel.setAttribute('aria-label', ctrl.label);
+    const rotor = h('div', 'crank-rotor');
+    rotor.appendChild(h('div', 'crank-arm'));
+    rotor.appendChild(h('div', 'crank-handle'));
+    for (let i = 0; i < 8; i++) { const sp = h('i', 'crank-spoke'); sp.style.setProperty('--a', i * 45 + 'deg'); rotor.appendChild(sp); }
+    wheel.appendChild(rotor);
+    wheel.appendChild(h('div', 'crank-hub', ctrl.icon || '⚙️'));
+    const cnt = h('div', 'crank-count');
+    const num = h('b', null, '0');
+    cnt.appendChild(num); cnt.appendChild(h('small', null, 'kör'));
+    wrap.appendChild(wheel); wrap.appendChild(cnt);
+    body.appendChild(wrap);
+    let total = 0; let lastA = null; let pid = null; let turns = 0;
+    const angle = (e) => { const r = wheel.getBoundingClientRect(); return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI; };
+    const sub = idleSubmitter(800, () => {
+      const v = turns;
+      total = 0; turns = 0;
+      rotor.classList.add('back'); rotor.style.transform = 'rotate(0deg)';
+      if (v > 0) { cnt.classList.add('sent'); commit(v); setTimeout(() => { cnt.classList.remove('sent'); num.textContent = String(turns); }, 450); } else num.textContent = '0';
+    });
+    wheel.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (pid != null) return;
+      capture(wheel, e);
+      pid = e.pointerId; lastA = angle(e); sub.cancel();
+      rotor.classList.remove('back');
+      card.classList.add('active');
+    });
+    wheel.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== pid) return;
+      const a = angle(e);
+      let d = a - lastA;
+      if (d > 180) d -= 360; if (d < -180) d += 360;
+      lastA = a; total += d;
+      rotor.style.transform = `rotate(${total}deg)`;
+      const t = Math.floor((Math.abs(total) + 25) / 360);
+      if (t !== turns) { turns = t; num.textContent = String(t); bump(cnt, 'pop', 200); sfx('clack'); }
+    });
+    const end = (e) => {
+      if (e.pointerId !== pid) return;
+      pid = null; card.classList.remove('active');
+      sub.kick();
+    };
+    wheel.addEventListener('pointerup', end);
+    wheel.addEventListener('pointercancel', end);
+    return { el: card, tape, setState() {}, isBusy: () => pid != null || sub.pending };
+  }
+
+  function makeKeypad(ctrl, commit) {
+    const { card, body, tape } = baseCard(ctrl);
+    const len = ctrl.codeLength || 3;
+    const wrap = h('div', 'keyp');
+    const disp = h('div', 'kp-disp');
+    const slots = [];
+    for (let i = 0; i < len; i++) { const sl = h('span', 'kp-slot', '_'); slots.push(sl); disp.appendChild(sl); }
+    const keys = h('div', 'kp-keys');
+    let code = ''; let sentT = 0;
+    function render() { slots.forEach((sl, i) => { sl.textContent = code[i] || '_'; sl.classList.toggle('on', i < code.length); }); }
+    for (let d = 1; d <= (ctrl.digits || 6); d++) {
+      const k = h('button', 'kp-key', String(d));
+      k.type = 'button';
+      k.dataset.d = String(d);
+      k.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (sentT) { clearTimeout(sentT); sentT = 0; code = ''; disp.classList.remove('sent'); } // új kód azonnal kezdhető
+        bump(k, 'down', 140);
+        sfx('click');
+        code += String(d);
+        render();
+        if (code.length >= len) {
+          disp.classList.add('sent');
+          commit(code);
+          sentT = setTimeout(() => { sentT = 0; code = ''; disp.classList.remove('sent'); render(); }, 450);
+        }
+      });
+      keys.appendChild(k);
+    }
+    wrap.appendChild(disp); wrap.appendChild(keys);
+    body.appendChild(wrap);
+    return { el: card, tape, setState() {}, isBusy: () => code.length > 0 && !sentT };
+  }
+
+  const makers = { button: makeButton, toggle: makeToggle, dial: makeDial, slider: makeSlider, choice: makeChoice, hold: makeHold, swipe: makeSwipe, tapcount: makeTapcount, drag: makeDrag, sign: makeSign, crank: makeCrank, keypad: makeKeypad };
+  const MOMENTARY = ['button', 'choice', 'hold', 'swipe', 'tapcount', 'drag', 'sign', 'crank', 'keypad'];
   function create(ctrl, commit) {
     const m = makers[ctrl.type];
     if (!m) return null;
@@ -214,5 +714,5 @@
     c.id = ctrl.id; c.type = ctrl.type;
     return c;
   }
-  window.NerControls = { create, dialAngle };
+  window.NerControls = { create, dialAngle, fitLine, isMomentary: (t) => MOMENTARY.includes(t) };
 })();

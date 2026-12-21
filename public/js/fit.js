@@ -17,7 +17,7 @@
     let size = max;
     list.style.fontSize = size + 'px';
     if (!list.clientHeight) return;
-    const ok = () => items.every((li) => { const t = li.lastElementChild || li; return li.scrollHeight <= li.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1 && li.scrollWidth <= li.clientWidth + 1; });
+    const ok = () => items.every((li) => { const t = li.lastElementChild || li; return li.scrollHeight <= li.clientHeight + 1 && t.scrollWidth <= t.clientWidth && li.scrollWidth <= li.clientWidth + 1; });
     while (size > min && !ok()) { size -= 0.5; list.style.fontSize = size + 'px'; }
   }
   window.NerFit = { fitText, fitList };

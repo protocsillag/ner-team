@@ -109,7 +109,7 @@
   function flashCard(id, cls) {
     const c = controls.get(id); if (!c) return;
     c.el.classList.remove(cls); void c.el.offsetWidth; c.el.classList.add(cls);
-    setTimeout(() => c.el.classList.remove(cls), 700);
+    setTimeout(() => c.el.classList.remove(cls), cls === 'miss' ? 900 : 700);
   }
 
   function sendAction(id, value) {
@@ -120,8 +120,9 @@
     const c = controls.get(id);
     if (!c) return;
     NerSound.unlock();
-    if (c.type === 'button') NerSound.clack(); else NerSound.click();
-    if (c.type !== 'button') c.setState(value);
+    const momentary = NerControls.isMomentary(c.type);
+    if (momentary) NerSound.clack(); else NerSound.click();
+    if (!momentary) c.setState(value);
     flashCard(id, 'pressed');
     sendAction(id, value);
   }
@@ -142,7 +143,7 @@
   }
 
   function fitAll() {
-    for (const c of controls.values()) NerFit.fitText(c.tape, 15, 10);
+    for (const c of controls.values()) { NerFit.fitText(c.tape, 15, 10); if (c.fit) c.fit(); }
     document.querySelectorAll('#panel .vals').forEach((e) => NerFit.fitList(e, 13, 8));
     NerFit.fitText($('#cmd-text'), 24, 13);
   }
@@ -259,6 +260,7 @@
       case 'success': NerSound.success(); flash('ok'); break;
       case 'good': NerSound.good(); break;
       case 'fail': NerSound.fail(); flash('bad'); break;
+      case 'miss': if (fx.controlId) { flashCard(fx.controlId, 'miss'); NerSound.miss(); } break;
       case 'levelup': NerSound.levelup(); break;
       case 'gameover': NerSound.gameover(); break;
       default: break;

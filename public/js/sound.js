@@ -54,6 +54,7 @@
     good() { tone(660, 0.08, { type: 'square', vol: 0.07 }); tone(990, 0.1, { type: 'square', vol: 0.07, at: 0.07 }); },
     success() { tone(523, 0.09, { vol: 0.08 }); tone(659, 0.09, { vol: 0.08, at: 0.08 }); tone(784, 0.16, { vol: 0.08, at: 0.16 }); vib(30); },
     fail() { tone(180, 0.35, { type: 'sawtooth', vol: 0.12, slide: -120 }); vib([120, 60, 120]); },
+    miss() { tone(260, 0.09, { type: 'square', vol: 0.07 }); tone(200, 0.14, { type: 'square', vol: 0.07, at: 0.09 }); vib([40, 40, 40]); },
     tick() { tone(1200, 0.03, { type: 'square', vol: 0.04 }); },
     alarm() { for (let i = 0; i < 3; i++) { tone(880, 0.12, { type: 'sawtooth', vol: 0.08, at: i * 0.24 }); tone(587, 0.12, { type: 'sawtooth', vol: 0.08, at: i * 0.24 + 0.12 }); } vib([100, 50, 100, 50, 200]); },
     whoosh() { noise(0.25, 0.08); },
