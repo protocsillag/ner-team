@@ -116,74 +116,131 @@ async function main() {
     for (const p of phones) await waitNoEvent(p);
     const p0 = phones[0]; const p1 = phones[N > 1 ? 1 : 0];
 
-    // 1. Ellenzéki összefogás – rázás
+    const blockedPanel = (p, ovId) => p.evaluate((id) => { const c = document.querySelector('#panel .card'); const r = c.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(el && el.closest('#' + id)); }, ovId);
+    const evOf = async (p) => (await L.phoneView(p)).event;
+
+    // 1. Ellenzéki összefogás – táblák lesöprése egérrel
     let cleared0 = (await L.hostView(host)).stats.eventsCleared;
-    await trigger(0, 'osszefogas', 30000);
+    await trigger(0, 'osszefogas', 40000);
     await p0.waitForSelector('#ov-osszefogas:not(.hidden)');
     await host.waitForSelector('#h-alert:not(.hidden)');
     const alertTxt = await host.textContent('#h-alert');
     assert(/összefogás/i.test(alertTxt), 'host esemény-jelzés: ' + alertTxt);
-    const signs = await p0.$$eval('#ov-osszefogas .sign', (l) => l.length);
-    assert(signs > 3, 'táblák a képernyőn');
-    await L.shakePhone(p0, 7);
-    await waitFor(async () => !(await L.phoneView(p0)).event, { timeout: 5000, msg: 'rázással eltűnik az összefogás' });
-    await p0.waitForSelector('#ov-osszefogas.hidden', { state: 'attached' });
+    assert(await blockedPanel(p0, 'ov-osszefogas'), 'a táblák eltakarják a pultot');
+    const sub0 = await p0.textContent('#ov-osszefogas .ov-sub');
+    assert(/Söpörd le/.test(sub0), 'alcím: ' + sub0);
+    const signs = await L.signsLeft(p0);
+    assert(signs >= 6 && signs <= 8, 'táblák száma 6–8: ' + signs);
+    // koppintás és rövid húzás a pulton belül: a tábla visszaugrik, nem tűnik el
+    const t0s = await L.topSign(p0);
+    await L.tapAt(p0, t0s.x, t0s.y, false);
+    await L.flingSign(p0, { touch: false, mode: 'short' });
+    await sleep(350);
+    assert((await L.signsLeft(p0)) === signs, 'koppintás / rövid húzás nem tünteti el a táblát');
+    // lassú húzás a képernyő szélén túlra (egér)
+    await L.flingSign(p0, { touch: false, mode: 'drag' });
+    await sleep(100);
+    assert((await L.signsLeft(p0)) === signs - 1, 'a szélen túlra húzott tábla eltűnik');
+    // gyors pöccintés (egér)
+    await L.flingSign(p0, { touch: false, mode: 'fling' });
+    await sleep(100);
+    assert((await L.signsLeft(p0)) === signs - 2, 'a pöccintett tábla elrepül');
+    assert(await evOf(p0), 'még nincs vége, amíg maradt tábla');
+    const ts0 = Date.now();
+    await L.flingAll(p0, { touch: false, mode: 'fling' });
+    await waitFor(async () => !(await evOf(p0)), { timeout: 5000, msg: 'minden tábla lesöpörve → összefogás vége' });
+    const tSigns = Date.now() - ts0;
+    await p0.waitForSelector('#ov-osszefogas.hidden', { state: 'attached', timeout: 3000 });
     assert((await L.hostView(host)).stats.eventsCleared === cleared0 + 1, 'host statisztika: elhárítva');
-    ok('Ellenzéki összefogás: megjelenik (host is jelzi), rázással (DeviceMotion) eltüntethető');
+    ok(`Ellenzéki összefogás: ${signs} tábla takarja a pultot (host is jelzi); koppintásra/rövid húzásra visszaugrik, egérrel szélen túlra húzva és pöccintve eltűnik (a maradék ${tSigns} ms alatt)`);
 
-    // 2. Ellenzéki összefogás – koppintás tartalék
-    await trigger(N > 1 ? 1 : 0, 'osszefogas', 30000);
+    // 2. Ellenzéki összefogás – érintéssel (CDP touch): húzás a szélen túl + pöccintés
+    await trigger(N > 1 ? 1 : 0, 'osszefogas', 40000);
     await p1.waitForSelector('#ov-osszefogas:not(.hidden)');
-    await L.tapOverlay(p1, 5);
-    assert((await L.phoneView(p1)).event, '5 koppintás még kevés');
-    await L.tapOverlay(p1, 6);
-    await waitFor(async () => !(await L.phoneView(p1)).event, { timeout: 5000, msg: 'koppintással eltűnik' });
-    ok('Ellenzéki összefogás: ~10 gyors koppintással is eltüntethető (5 még kevés)');
+    const s1 = await L.signsLeft(p1);
+    await L.flingSign(p1, { touch: true, mode: 'short' });
+    await sleep(350);
+    assert((await L.signsLeft(p1)) === s1, 'érintés: rövid húzásra visszaugrik');
+    await L.flingSign(p1, { touch: true, mode: 'drag' });
+    await sleep(100);
+    assert((await L.signsLeft(p1)) === s1 - 1, 'érintés: szélen túlra húzva eltűnik');
+    await L.flingAll(p1, { touch: true, mode: 'fling' });
+    await waitFor(async () => !(await evOf(p1)), { timeout: 5000, msg: 'érintéssel lesöpörve' });
+    ok('Ellenzéki összefogás: érintéssel (touch) is lesöpörhető – húzás a szélen túlra és pöccintés');
 
-    // 3. Árad a Tisza – törlés ujjal (touch)
-    await trigger(0, 'tisza', 30000);
-    await p0.waitForSelector('#ov-tisza:not(.hidden)');
-    const blocked = await p0.evaluate(() => { const c = document.querySelector('#panel .card'); const r = c.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!el.closest('#ov-tisza'); });
-    assert(blocked, 'a víz eltakarja a vezérlőket');
-    // egy rövid húzás még kevés
-    const b = await (await p0.$('#ov-tisza canvas')).boundingBox();
-    await (async () => { const cdp = await p0.context().newCDPSession(p0); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 20, y: b.y + 40 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: b.x + 120, y: b.y + 40 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach(); })();
-    await sleep(300);
-    assert((await L.phoneView(p0)).event, 'egy rövid törlés még kevés');
-    await L.wipe(p0, { touch: true });
-    await waitFor(async () => !(await L.phoneView(p0)).event, { timeout: 5000, msg: 'letörölve' });
-    ok('Árad a Tisza: eltakarja a pultot, ujjal (touch) letörölhető ~70%-ig');
-
-    // 4. Árad a Tisza – egérrel is
-    await trigger(N > 1 ? 1 : 0, 'tisza', 30000);
-    await p1.waitForSelector('#ov-tisza:not(.hidden)');
-    await L.wipe(p1, { touch: false });
-    await waitFor(async () => !(await L.phoneView(p1)).event, { timeout: 5000, msg: 'egérrel letörölve' });
-    ok('Árad a Tisza: egérrel/pointerrel is letörölhető');
-
-    // 5. EU-eljárás – lassítás
-    await trigger(0, 'eu_eljaras', 5000);
+    // 3. EU-eljárás – mérföldkövek sorrendben (érintés)
+    cleared0 = (await L.hostView(host)).stats.eventsCleared;
+    await trigger(0, 'eu_eljaras', 40000);
     await p0.waitForSelector('#ov-eu:not(.hidden)');
     assert(await p0.evaluate(() => document.body.classList.contains('eu-frozen')), 'befagyott pult');
-    const v = await L.phoneView(p0);
-    const tg = v.panel.find((c) => c.type === 'toggle') || v.panel.find((c) => c.type === 'dial' || c.type === 'slider');
-    if (tg) {
-      const before = await p0.$eval(`[data-control-id="${tg.id}"]`, (e) => e.dataset.value);
-      const ctrl = L.createBots([p0], contentDir).byId.get(tg.id);
-      const target = tg.type === 'toggle' ? !tg.state : (tg.state + 1) % tg.values.length;
-      await L.operate(p0, ctrl, target);
-      await sleep(400);
-      const mid = await p0.$eval(`[data-control-id="${tg.id}"]`, (e) => ({ v: e.dataset.value, pending: e.classList.contains('pending') }));
-      const srvMid = (await L.phoneView(p0)).panel.find((c) => c.id === tg.id).state;
-      assert(mid.v === before && mid.pending, 'EU: a mozdulat késleltetve, a vezérlő "befagyott"');
-      assert(srvMid === tg.state, 'EU: a szerver még nem kapta meg');
-      await sleep(1600);
-      const after = (await L.phoneView(p0)).panel.find((c) => c.id === tg.id).state;
-      assert(after === target, `EU: 1,5 mp után végrehajtódik (${after} vs ${target})`);
+    assert(await blockedPanel(p0, 'ov-eu'), 'az EU-fagy blokkolja a pultot');
+    await host.waitForFunction(() => /EU/.test(document.querySelector('#h-alert').textContent));
+    let stars = await L.euStars(p0);
+    assert(stars.length === 12, '12 csillag: ' + stars.length);
+    assert(stars.every((st) => st.w >= 44 && st.h >= 44), 'csillagok legalább 44 px-esek: ' + stars.map((st) => Math.round(st.w)).join(','));
+    const vp0 = p0.viewportSize();
+    assert(stars.every((st) => st.x - st.w / 2 >= 0 && st.x + st.w / 2 <= vp0.width && st.y + st.h / 2 <= vp0.height), 'csillagok a képernyőn belül');
+    // rossz sorrend: 1, 2, majd 5 → visszalép egyet, nincs megoldva
+    await L.tapStars(p0, { touch: true, upTo: 2 });
+    stars = await L.euStars(p0);
+    assert(stars.filter((st) => st.done).length === 2, 'két mérföldkő teljesítve');
+    const five = stars.find((st) => st.n === 5);
+    await L.tapAt(p0, five.x, five.y, true);
+    await sleep(150);
+    stars = await L.euStars(p0);
+    assert(stars.filter((st) => st.done).length === 1, 'rossz koppintás visszavon egy mérföldkövet');
+    assert(await evOf(p0), 'rossz koppintásra nincs megoldva');
+    const ts1 = Date.now();
+    await L.tapStars(p0, { touch: true });
+    await waitFor(async () => !(await evOf(p0)), { timeout: 5000, msg: 'mérföldkövek teljesítve → EU-eljárás vége' });
+    const tEu = Date.now() - ts1;
+    const solvedTxt = await p0.textContent('#ov-eu .eu-caption');
+    assert(/Források feloldva/.test(solvedTxt), 'feloldva felirat: ' + solvedTxt);
+    await p0.waitForSelector('#ov-eu.hidden', { state: 'attached', timeout: 3000 });
+    assert(!(await p0.evaluate(() => document.body.classList.contains('eu-frozen'))), 'kiolvadt a pult');
+    assert((await L.hostView(host)).stats.eventsCleared === cleared0 + 1, 'host: EU elhárítva');
+    ok(`EU-eljárás: blokkolja a pultot, 12 ≥44 px-es csillag; rossz sorrend visszavon egyet és nem old meg; sorban koppintva (${tEu} ms) "Források feloldva!", a pult kiolvad`);
+
+    // 4. EU-eljárás – egérrel
+    await trigger(N > 1 ? 1 : 0, 'eu_eljaras', 40000);
+    await p1.waitForSelector('#ov-eu:not(.hidden)');
+    await L.tapStars(p1, { touch: false });
+    await waitFor(async () => !(await evOf(p1)), { timeout: 5000, msg: 'EU egérrel feloldva' });
+    ok('EU-eljárás: egérrel is feloldható');
+
+    // 5. Árad a Tisza – törlés ujjal (touch)
+    await trigger(0, 'tisza', 40000);
+    await p0.waitForSelector('#ov-tisza:not(.hidden)');
+    assert(await blockedPanel(p0, 'ov-tisza'), 'a víz eltakarja a vezérlőket');
+    // egy rövid húzás még kevés
+    const b = await (await p0.$('#ov-tisza canvas')).boundingBox();
+    await L.dragPath(p0, [{ x: b.x + 20, y: b.y + 40 }, { x: b.x + 120, y: b.y + 40 }], true);
+    await sleep(300);
+    assert(await evOf(p0), 'egy rövid törlés még kevés');
+    await L.wipe(p0, { touch: true });
+    await waitFor(async () => !(await evOf(p0)), { timeout: 5000, msg: 'letörölve' });
+    ok('Árad a Tisza: eltakarja a pultot, ujjal (touch) letörölhető ~70%-ig, egy rövid húzás kevés');
+
+    // 6. Árad a Tisza – egérrel is
+    await trigger(N > 1 ? 1 : 0, 'tisza', 40000);
+    await p1.waitForSelector('#ov-tisza:not(.hidden)');
+    await L.wipe(p1, { touch: false });
+    await waitFor(async () => !(await evOf(p1)), { timeout: 5000, msg: 'egérrel letörölve' });
+    ok('Árad a Tisza: egérrel/pointerrel is letörölhető');
+
+    // 7. Megoldatlan katasztrófa lejár → sebez (mindhárom típus)
+    for (const type of ['osszefogas', 'eu_eljaras', 'tisza']) {
+      const hb = await L.hostView(host);
+      await trigger(0, type, 2500);
+      await p0.waitForSelector('.overlay:not(.hidden)');
+      await waitFor(async () => !(await evOf(p0)), { timeout: 8000, msg: type + ' lejár' });
+      const ha = await L.hostView(host);
+      assert(ha.stats.eventsFailed === hb.stats.eventsFailed + 1, type + ': eventsFailed nő');
+      assert(ha.health < hb.health, `${type}: életerő csökken (${hb.health} → ${ha.health})`);
+      await waitFor(async () => !(await L.activeOverlay(p0)) && (await p0.evaluate(() => !document.querySelector('.overlay:not(.hidden)'))), { timeout: 3000, msg: type + ' overlay eltűnik' });
     }
-    await waitFor(async () => !(await L.phoneView(p0)).event, { timeout: 8000, msg: 'EU-eljárás lejár' });
-    await p0.waitForSelector('#ov-eu.hidden', { state: 'attached' });
-    ok('EU jogállamisági eljárás: befagyott pult, ~1,5 mp késleltetés, majd magától lejár');
+    assert(!(await p0.evaluate(() => document.body.classList.contains('eu-frozen'))), 'lejárt EU után kiolvad');
+    ok('megoldatlan katasztrófa (mindhárom) lejártakor sebez, és az overlay eltűnik');
 
     // ---- Tap-to-step a tekerőn ----
     const vd = await L.phoneView(p0);

@@ -27,7 +27,6 @@
         <input id="name" name="name" maxlength="16" placeholder="pl. Fecó" autocomplete="off" autocapitalize="words" enterkeyhint="go" required>
         <button id="join-btn" class="big-btn orange" type="submit">Belépek a csapatba</button>
       </form>
-      <button id="motion-btn" class="small-btn hidden" type="button">Rázásérzékelő engedélyezése</button>
       <p id="join-error" class="error" role="alert"></p>
       <p class="hint" data-text="intro"></p>
     </div>
@@ -46,7 +45,7 @@
           <li>Fent látod a <b>parancsodat</b>. Kiabáld be a többieknek!</li>
           <li>Akinek a pultján ott a vezérlő, az hajtja végre.</li>
           <li>Ha a saját pultodon van, csináld meg te!</li>
-          <li>Katasztrófáknál: <b>rázd</b> meg a telefont, vagy <b>töröld le</b> a vizet.</li>
+          <li>Katasztrófáknál: <b>söpörd le</b> a táblákat, <b>koppintsd</b> sorban a csillagokat, vagy <b>töröld le</b> a vizet.</li>
         </ol>
       </div>
       <button id="leave-btn" class="small-btn" type="button">Kilépés</button>
@@ -75,11 +74,12 @@
           <div class="ov-title"></div>
           <div class="ov-sub"></div>
           <div class="ov-meter"><i></i></div>
-          <div class="ov-hint">Nincs rázásérzékelő? Kopogtass gyorsan a képernyőre!</div>
+          <div class="ov-count"></div>
         </div>
       </div>
       <div id="ov-eu" class="overlay ov-eu hidden">
         <div class="eu-stars"></div>
+        <div class="eu-next"><small>Következő</small><b>1</b></div>
         <div class="ov-title-box eu-box">
           <div class="ov-title"></div>
           <div class="ov-sub"></div>

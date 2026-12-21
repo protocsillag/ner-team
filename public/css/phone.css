@@ -27,7 +27,6 @@ body.phone input { -webkit-user-select: text; user-select: text; }
   background: var(--white); color: var(--ink); margin-bottom: 14px; font-weight: 700; outline: none;
 }
 #name:focus { border-color: var(--orange); }
-#motion-btn { margin-top: 12px; width: 100%; }
 .hint { font-size: 14px; line-height: 1.35; margin: 14px 0 0; color: #3b3b3b; }
 
 /* Lobbi */
@@ -211,54 +210,75 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 .ov-title-box { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(20,22,28,0.88); color: var(--white); border-radius: 10px; padding: 8px 10px; text-align: center; pointer-events: none; border: 2px solid var(--orange); }
 .ov-title { font-family: var(--font-display); font-weight: 900; font-size: 21px; line-height: 1.1; }
 .ov-sub { font-size: 14px; font-weight: 700; margin-top: 2px; }
-.ov-hint { font-size: 12px; opacity: 0.8; margin-top: 4px; }
 .ov-meter { height: 8px; background: rgba(255,255,255,0.2); border-radius: 4px; margin-top: 6px; overflow: hidden; }
 .ov-meter i { display: block; height: 100%; width: 0; background: var(--orange); transition: width 0.15s; }
 
-/* Ellenzéki összefogás */
-.ov-osszefogas { background: rgba(30, 18, 40, 0.55); touch-action: none; cursor: pointer; }
-.ov-osszefogas.bump .ov-signs { animation: bump 0.15s; }
-@keyframes bump { 50% { transform: translateX(6px) rotate(1deg); } }
+/* Ellenzéki összefogás – táblák lesöprése */
+.ov-osszefogas { background: rgba(30, 18, 40, 0.6); touch-action: none; }
 .ov-signs { position: absolute; inset: 0; }
-.sign { position: absolute; width: 30%; display: flex; flex-direction: column; align-items: center; transform: rotate(var(--r)); animation: bob 1.4s ease-in-out infinite alternate; }
-.sign .board { width: 100%; min-height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px 4px; font-family: var(--font-display); font-weight: 900; font-size: 14px; line-height: 1.05; border: 3px solid var(--ink); border-radius: 4px; box-shadow: 0 4px 0 rgba(0,0,0,0.5); overflow-wrap: anywhere; }
+.ov-count { font-size: 13px; font-weight: 800; margin-top: 4px; color: #ffd23f; }
+.sign { position: absolute; display: flex; flex-direction: column; align-items: center; transform: rotate(var(--r)); animation: bob 1.4s ease-in-out infinite alternate; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; will-change: transform; }
+.sign .board { width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px 6px; font-family: var(--font-display); font-weight: 900; font-size: 15px; line-height: 1.05; border: 3px solid var(--ink); border-radius: 4px; box-shadow: 0 4px 0 rgba(0,0,0,0.5); overflow-wrap: anywhere; pointer-events: none; }
 .sign.s0 .board { background: var(--white); color: var(--red); }
 .sign.s1 .board { background: #2f7fd1; color: var(--white); }
 .sign.s2 .board { background: #ffd23f; color: var(--ink); }
 .sign.s3 .board { background: var(--green); color: var(--white); }
-.sign .stick { width: 8px; height: 40px; background: linear-gradient(90deg, #8a5a2b, #b07a42); }
-@keyframes bob { from { transform: rotate(var(--r)) translateY(0); } to { transform: rotate(calc(var(--r) * -1)) translateY(-8px); } }
-.sign.gone { animation: flyaway 0.5s forwards; }
-@keyframes flyaway { to { transform: translate(140%, -160%) rotate(70deg); opacity: 0; } }
-.ov-osszefogas.clearing { animation: fadeout 0.5s forwards; pointer-events: none; }
+.sign .stick { width: 8px; height: 30px; background: linear-gradient(90deg, #8a5a2b, #b07a42); pointer-events: none; }
+@keyframes bob { from { transform: rotate(var(--r)) translateY(0); } to { transform: rotate(calc(var(--r) * -1)) translateY(-6px); } }
+.sign.dragging { animation: none; cursor: grabbing; filter: drop-shadow(0 10px 8px rgba(0,0,0,0.5)); }
+.sign.snap { animation: none; transition: transform 0.25s ease-out; }
+.sign.gone { animation: none; transition: transform 0.42s ease-in, opacity 0.42s ease-in; opacity: 0; pointer-events: none; }
+.ov-osszefogas.clearing, .ov-eu.clearing { animation: fadeout 0.6s 0.1s forwards; pointer-events: none; }
 @keyframes fadeout { to { opacity: 0; } }
 
-/* EU-eljárás */
+/* EU-eljárás – mérföldkövek sorrendben */
 .ov-eu {
-  pointer-events: none;
+  touch-action: none;
   background:
-    radial-gradient(circle at 50% 45%, rgba(31,79,191,0.15), rgba(31,79,191,0.5) 75%),
+    radial-gradient(circle at 50% 55%, rgba(31,79,191,0.55), rgba(16,40,110,0.85) 75%),
     repeating-linear-gradient(45deg, rgba(255,255,255,0.08) 0 2px, transparent 2px 14px),
     repeating-linear-gradient(-45deg, rgba(255,255,255,0.06) 0 2px, transparent 2px 18px);
   box-shadow: inset 0 0 40px rgba(200,230,255,0.8);
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
 }
-.eu-stars { position: absolute; left: 50%; top: 42%; width: 0; height: 0; animation: spin 14s linear infinite; }
-.eu-stars span { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; text-align: center; line-height: 28px; font-size: 26px; color: #ffdd00; opacity: 0.75; transform: rotate(var(--a)) translateY(-105px) rotate(calc(-1 * var(--a))); text-shadow: 0 0 6px rgba(0,0,0,0.5); }
-@keyframes spin { to { transform: rotate(360deg); } }
-.eu-box { top: 8px; bottom: auto; border-color: #ffdd00; background: rgba(16,40,110,0.9); }
-.eu-caption { font-weight: 900; font-size: 15px; color: #ffdd00; margin-top: 4px; }
+.ov-eu.bump { animation: bump 0.25s; }
+@keyframes bump { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.eu-stars { position: absolute; inset: 0; --size: 52px; }
+.eu-star {
+  position: absolute; width: var(--size); height: var(--size); padding: 0; margin: 0; border: 0; background: none;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none;
+  -webkit-tap-highlight-color: transparent; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.6));
+}
+.eu-star::before {
+  content: ""; position: absolute; inset: 0; background: #dcecff;
+  clip-path: polygon(50% 0%, 61.8% 35.4%, 100% 36.2%, 69.1% 59%, 80.9% 95.1%, 50% 73.5%, 19.1% 95.1%, 30.9% 59%, 0% 36.2%, 38.2% 35.4%);
+  transition: background 0.2s, transform 0.2s;
+}
+.eu-star .num { position: relative; top: 6%; font-family: var(--font-display); font-weight: 900; font-size: calc(var(--size) * 0.34); color: #10286e; line-height: 1; }
+.eu-star.done::before { background: #ffdd00; transform: scale(1.08); }
+.eu-star.done .num { color: #10286e; opacity: 0.55; }
+.eu-star.ok { animation: starok 0.35s; }
+@keyframes starok { 40% { transform: scale(1.35); } }
+.eu-star.wrong { animation: starbad 0.4s; }
+.eu-star.wrong::before { animation: starbadbg 0.4s; }
+@keyframes starbad { 20% { transform: translateX(-5px) rotate(-8deg); } 60% { transform: translateX(5px) rotate(8deg); } }
+@keyframes starbadbg { 0%, 70% { background: #ff6b6b; } }
+.eu-next { position: absolute; transform: translate(-50%, -50%); text-align: center; color: #ffdd00; pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,0.6); }
+.eu-next small { display: block; font-size: 13px; font-weight: 800; color: var(--white); text-transform: uppercase; letter-spacing: 0.05em; }
+.eu-next b { display: block; font-family: var(--font-display); font-size: 48px; line-height: 1; }
+.eu-next.unlocked small { visibility: hidden; }
+.eu-box { top: 8px; bottom: auto; border-color: #ffdd00; background: rgba(16,40,110,0.92); }
+.eu-caption { font-weight: 900; font-size: 14px; color: #ffdd00; margin-top: 4px; }
 .eu-box .ov-meter i { background: #ffdd00; }
+.ov-eu.solved .eu-box { border-color: #6fdc7f; }
 body.eu-frozen .card { filter: saturate(0.4) brightness(1.1) hue-rotate(180deg); }
 body.eu-frozen .card .lock { display: block; }
-.card.pending { animation: frozen 0.3s infinite alternate; }
-.card.pending .lock { display: block; font-size: 26px; }
-@keyframes frozen { from { box-shadow: 0 0 0 3px #9fd3ff; } to { box-shadow: 0 0 0 3px #ffdd00, 0 0 16px #9fd3ff; } }
 
 /* Árad a Tisza */
 .ov-tisza canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 .tisza-box { top: 8px; bottom: auto; border-color: #8fd0ff; background: rgba(10,40,70,0.75); }
 .tisza-box .ov-meter i { background: #8fd0ff; }
-.ov-tisza.clearing { animation: fadeout 0.4s forwards; pointer-events: none; }
+.ov-tisza.clearing { animation: fadeout 0.5s forwards; pointer-events: none; }
 body[data-event="tisza"] .panel { filter: blur(1px); }
 
 /* Visszajelzés villanás */

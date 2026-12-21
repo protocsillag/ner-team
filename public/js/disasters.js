@@ -1,39 +1,73 @@
-// Katasztrófák a telefonon: Ellenzéki összefogás (rázás / kopogtatás), EU-eljárás (lassítás), Árad a Tisza (törlés).
+// Katasztrófa-minijátékok a telefonon (csak érintés, mozgásérzékelő nélkül):
+//  - Ellenzéki összefogás: a tüntetőtáblákat le kell söpörni/hajítani a képernyőről.
+//  - EU jogállamisági eljárás: a 12 csillag-mérföldkövet sorrendben kell megkoppintani.
+//  - Árad a Tisza: le kell törölni a vizet az ujjal.
 (function () {
   'use strict';
-  const TAPS_NEEDED = 10;
-  const SHAKE_VALUE = 2; // egy rázás ennyi kopogtatást ér
+  const SIGN_COUNT = 7;
+  const FLING_SPEED = 0.6; // px/ms – ennél gyorsabb elengedés = elhajítás
+  const FLING_MIN_DIST = 30; // px – ennyit legalább el kell húzni a hajításhoz
+  const STAR_COUNT = 12;
   const WIPE_NEEDED = 0.7;
+  const CLEAR_HIDE_MS = 700; // ennyi ideig látszik a "megoldva" animáció
 
   let opts = null;
-  let current = null; // { id, type, ... }
+  let current = null; // a futó esemény (szerverről)
   let cleanup = null;
-  let motionHandler = null;
+  let solved = false;
 
   function $(sel) { return document.querySelector(sel); }
   function show(el, on) { el.classList.toggle('hidden', !on); }
+  function sound(name) { if (window.NerSound && NerSound[name]) NerSound[name](); }
 
-  function init(o) {
-    opts = o;
-    window.addEventListener('devicemotion', (e) => { if (motionHandler) motionHandler(e); });
-  }
+  function init(o) { opts = o; }
 
   function setMeter(ov, frac) {
     const i = ov.querySelector('.ov-meter i');
     if (i) i.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%';
   }
 
-  // ---------- Ellenzéki összefogás ----------
-  function startOsszefogas(ev) {
-    const ov = $('#ov-osszefogas');
+  /** Közös: overlay megnyitása / lezárása. A lezárás megoldáskor késleltetve rejt (animáció). */
+  function openOverlay(ov, ev) {
+    ov.dataset.gen = String((Number(ov.dataset.gen) || 0) + 1);
     ov.querySelector('.ov-title').textContent = ev.title;
     ov.querySelector('.ov-sub').textContent = ev.subtitle;
-    const signs = ov.querySelector('.ov-signs');
-    signs.innerHTML = '';
+    ov.classList.remove('clearing', 'solved');
+    setMeter(ov, 0);
+    show(ov, true);
+  }
+  function closeOverlay(ov, wasSolved) {
+    const gen = ov.dataset.gen;
+    const hide = () => { if (ov.dataset.gen !== gen) return; show(ov, false); ov.classList.remove('clearing', 'solved'); };
+    if (wasSolved) setTimeout(hide, CLEAR_HIDE_MS); else hide();
+  }
+  function markSolved(ov, ev) {
+    if (solved) return;
+    solved = true;
+    ov.classList.add('clearing');
+    sound('cleared');
+    opts.onClear(ev.id);
+  }
+
+  // ---------- Ellenzéki összefogás: táblák lesöprése ----------
+  function startOsszefogas(ev) {
+    const ov = $('#ov-osszefogas');
+    openOverlay(ov, ev);
+    const box = ov.querySelector('.ov-signs');
+    box.innerHTML = '';
     const texts = ev.texts && ev.texts.length ? ev.texts : ['Elég volt!'];
-    const count = 9;
-    const list = [];
-    for (let i = 0; i < count; i++) {
+    const W = ov.clientWidth; const H = ov.clientHeight;
+    const titleH = ov.querySelector('.ov-title-box').offsetHeight + 16;
+    const signW = Math.min(170, Math.round(W * 0.44));
+    const signH = 96; // tábla + nyél (közelítőleg)
+    const areaH = Math.max(signH, H - titleH);
+    const cols = 2; const rows = Math.ceil(SIGN_COUNT / cols);
+    const rowStep = rows > 1 ? (areaH - signH) / (rows - 1) : 0;
+    let left = 0;
+    const counter = ov.querySelector('.ov-count');
+    const updateCount = () => { counter.textContent = `Még ${left} tábla`; setMeter(ov, 1 - left / SIGN_COUNT); };
+
+    for (let i = 0; i < SIGN_COUNT; i++) {
       const s = document.createElement('div');
       s.className = 'sign s' + (i % 4);
       const board = document.createElement('div');
@@ -41,88 +75,184 @@
       board.textContent = texts[i % texts.length];
       s.appendChild(board);
       s.appendChild(Object.assign(document.createElement('div'), { className: 'stick' }));
-      const col = i % 3; const row = Math.floor(i / 3);
-      s.style.left = (2 + col * 33 + Math.random() * 2) + '%';
-      s.style.top = (2 + row * 28 + Math.random() * 5) + '%';
-      s.style.setProperty('--r', (Math.random() * 24 - 12).toFixed(1) + 'deg');
+      const row = Math.floor(i / cols); const col = i % cols;
+      // az utolsó páratlan tábla középre kerül
+      const lastAlone = i === SIGN_COUNT - 1 && SIGN_COUNT % cols === 1;
+      const baseX = lastAlone ? (W - signW) / 2 : (col === 0 ? W * 0.04 : W * 0.96 - signW);
+      const x = baseX + (Math.random() * 16 - 8);
+      const y = 6 + row * rowStep + (Math.random() * 10 - 5);
+      s.style.width = signW + 'px';
+      s.style.left = Math.round(Math.max(0, Math.min(W - signW, x))) + 'px';
+      s.style.top = Math.round(Math.max(0, y)) + 'px';
+      s.style.setProperty('--r', (Math.random() * 20 - 10).toFixed(1) + 'deg');
       s.style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
-      signs.appendChild(s);
-      list.push(s);
+      s.style.zIndex = String(10 + i);
+      box.appendChild(s);
+      left++;
+      attachDrag(s);
     }
-    let score = 0;
-    let lastShake = 0;
-    let done = false;
-    const add = (n) => {
-      if (done) return;
-      const before = Math.floor(score * count / TAPS_NEEDED);
-      score += n;
-      const after = Math.min(count, Math.floor(score * count / TAPS_NEEDED));
-      for (let k = before; k < after; k++) if (list[k]) list[k].classList.add('gone');
-      setMeter(ov, score / TAPS_NEEDED);
-      ov.classList.remove('bump'); void ov.offsetWidth; ov.classList.add('bump');
-      if (score >= TAPS_NEEDED) {
-        done = true;
-        list.forEach((s) => s.classList.add('gone'));
-        if (window.NerSound) NerSound.cleared();
-        ov.classList.add('clearing');
-        opts.onClear(ev.id);
-      } else if (window.NerSound) NerSound.whoosh();
-    };
-    const onTap = (e) => { e.preventDefault(); add(1); };
-    ov.addEventListener('pointerdown', onTap);
-    motionHandler = (e) => {
-      let mag = 0;
-      const a = e.acceleration;
-      if (a && a.x != null) mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
-      else if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) {
-        const g = e.accelerationIncludingGravity;
-        mag = Math.abs(Math.hypot(g.x || 0, g.y || 0, g.z || 0) - 9.81) + 2;
-      }
-      const now = performance.now();
-      if (mag > 14 && now - lastShake > 150) { lastShake = now; add(SHAKE_VALUE); }
-    };
-    setMeter(ov, 0);
-    ov.classList.remove('clearing');
-    show(ov, true);
-    return () => { ov.removeEventListener('pointerdown', onTap); motionHandler = null; show(ov, false); ov.classList.remove('clearing'); };
+    updateCount();
+
+    let zTop = 100;
+    function attachDrag(s) {
+      let drag = null; // { id, x0, y0, dx, dy, hist: [{x,y,t}] }
+      const transform = (dx, dy) => `translate(${dx}px, ${dy}px) rotate(calc(var(--r) + ${(dx * 0.08).toFixed(1)}deg))`;
+      s.addEventListener('pointerdown', (e) => {
+        if (drag || s.classList.contains('gone')) return;
+        e.preventDefault(); e.stopPropagation();
+        try { s.setPointerCapture(e.pointerId); } catch (_) {}
+        drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, hist: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
+        s.classList.add('dragging');
+        s.style.zIndex = String(++zTop);
+        s.style.transform = transform(0, 0);
+      });
+      s.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.preventDefault();
+        drag.dx = e.clientX - drag.x0; drag.dy = e.clientY - drag.y0;
+        const now = performance.now();
+        drag.hist.push({ x: e.clientX, y: e.clientY, t: now });
+        while (drag.hist.length > 2 && now - drag.hist[0].t > 100) drag.hist.shift();
+        s.style.transform = transform(drag.dx, drag.dy);
+      });
+      const release = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const d = drag; drag = null;
+        const now = performance.now();
+        d.hist.push({ x: e.clientX, y: e.clientY, t: now });
+        while (d.hist.length > 2 && now - d.hist[0].t > 100) d.hist.shift();
+        const h0 = d.hist[0]; const h1 = d.hist[d.hist.length - 1];
+        const dt = Math.max(1, h1.t - h0.t);
+        let vx = (h1.x - h0.x) / dt; let vy = (h1.y - h0.y) / dt;
+        const speed = Math.hypot(vx, vy);
+        const dist = Math.hypot(d.dx, d.dy);
+        // a tábla közepe kívül van-e a pult területén?
+        const or = ov.getBoundingClientRect(); const sr = s.getBoundingClientRect();
+        const cx = (sr.left + sr.right) / 2; const cy = (sr.top + sr.bottom) / 2;
+        const outside = cx < or.left || cx > or.right || cy < or.top || cy > or.bottom;
+        const flung = e.type === 'pointerup' && speed >= FLING_SPEED && dist >= FLING_MIN_DIST;
+        if (outside || flung) {
+          if (!flung || speed < 0.01) { vx = d.dx; vy = d.dy; }
+          const n = Math.hypot(vx, vy) || 1;
+          const far = Math.max(or.width, or.height) * 1.6;
+          s.classList.remove('dragging');
+          s.classList.add('gone');
+          s.style.transform = `translate(${(d.dx + (vx / n) * far).toFixed(0)}px, ${(d.dy + (vy / n) * far).toFixed(0)}px) rotate(${vx >= 0 ? 160 : -160}deg)`;
+          setTimeout(() => s.remove(), 450);
+          left--;
+          updateCount();
+          if (left <= 0) markSolved(ov, ev); else sound('whoosh');
+        } else {
+          s.classList.remove('dragging');
+          s.classList.add('snap');
+          s.style.transform = '';
+          setTimeout(() => s.classList.remove('snap'), 260);
+        }
+      };
+      s.addEventListener('pointerup', release);
+      s.addEventListener('pointercancel', release);
+    }
+    return () => closeOverlay(ov, solved);
   }
 
-  // ---------- EU jogállamisági eljárás ----------
+  // ---------- EU jogállamisági eljárás: mérföldkövek sorrendben ----------
   function startEu(ev) {
     const ov = $('#ov-eu');
-    ov.querySelector('.ov-title').textContent = ev.title;
-    ov.querySelector('.ov-sub').textContent = ev.subtitle;
-    const stars = ov.querySelector('.eu-stars');
-    stars.innerHTML = '';
-    for (let i = 0; i < 12; i++) {
-      const s = document.createElement('span');
-      s.textContent = '★';
-      s.style.setProperty('--a', i * 30 + 'deg');
-      stars.appendChild(s);
+    openOverlay(ov, ev);
+    document.body.classList.add('eu-frozen');
+    sound('freeze');
+    const ring = ov.querySelector('.eu-stars');
+    ring.innerHTML = '';
+    // véletlen sorrend a kör mentén: a játékosnak meg kell keresnie a következő számot
+    const order = [];
+    for (let i = 1; i <= STAR_COUNT; i++) order.push(i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    const stars = order.map((num, pos) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'eu-star';
+      b.dataset.n = String(num);
+      b.dataset.pos = String(pos);
+      b.setAttribute('aria-label', num + '. mérföldkő');
+      b.appendChild(Object.assign(document.createElement('span'), { className: 'num', textContent: String(num) }));
+      ring.appendChild(b);
+      return b;
+    });
+    const nextEl = ov.querySelector('.eu-next');
+    let next = 1;
+
+    function layout() {
+      const W = ov.clientWidth; const H = ov.clientHeight;
+      const top = ov.querySelector('.eu-box').offsetHeight + 12;
+      const avail = H - top - 6;
+      const size = Math.max(46, Math.min(60, Math.round(Math.min(W, avail) / 6.2)));
+      const r = Math.max(60, Math.min(W / 2 - size / 2 - 6, avail / 2 - size / 2 - 2));
+      const cx = W / 2; const cy = top + avail / 2;
+      ring.style.setProperty('--size', size + 'px');
+      nextEl.style.left = cx + 'px'; nextEl.style.top = cy + 'px';
+      stars.forEach((b, pos) => {
+        const a = (pos / STAR_COUNT) * Math.PI * 2;
+        b.style.left = (cx + Math.sin(a) * r - size / 2).toFixed(1) + 'px';
+        b.style.top = (cy - Math.cos(a) * r - size / 2).toFixed(1) + 'px';
+      });
     }
+    function render() {
+      stars.forEach((b) => b.classList.toggle('done', Number(b.dataset.n) < next));
+      nextEl.querySelector('b').textContent = next <= STAR_COUNT ? String(next) : '✓';
+      setMeter(ov, (next - 1) / STAR_COUNT);
+    }
+    const onTap = (e) => {
+      const b = e.target.closest('.eu-star');
+      if (!b || solved) return;
+      e.preventDefault();
+      const n = Number(b.dataset.n);
+      if (n < next) return; // már teljesítve
+      if (n === next) {
+        next++;
+        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('ok');
+        sound('good');
+        render();
+        if (next > STAR_COUNT) {
+          nextEl.classList.add('unlocked');
+          ov.querySelector('.eu-caption').textContent = '✅ Források feloldva!';
+          ov.classList.add('solved');
+          markSolved(ov, ev);
+        }
+      } else {
+        // rossz sorrend: egy mérföldkő visszavonva, a csillag megrázkódik
+        if (next > 1) next--;
+        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+        ov.classList.remove('bump'); void ov.offsetWidth; ov.classList.add('bump');
+        sound('fail');
+        render();
+      }
+    };
+    ov.addEventListener('pointerdown', onTap);
+
     const capEl = ov.querySelector('.eu-caption');
     const caps = ev.texts && ev.texts.length ? ev.texts : ['Forrás felfüggesztve'];
     let ci = 0;
     capEl.textContent = '🔒 ' + caps[0];
-    const capTimer = setInterval(() => { ci = (ci + 1) % caps.length; capEl.textContent = '🔒 ' + caps[ci]; }, 2200);
-    const meterTimer = setInterval(() => {
-      const left = ev.endsAt - opts.serverNow();
-      setMeter(ov, left / ev.duration);
-    }, 200);
-    setMeter(ov, 1);
-    show(ov, true);
-    document.body.classList.add('eu-frozen');
-    if (window.NerSound) NerSound.freeze();
-    return () => { clearInterval(capTimer); clearInterval(meterTimer); show(ov, false); document.body.classList.remove('eu-frozen'); };
+    const capTimer = setInterval(() => { if (solved) return; ci = (ci + 1) % caps.length; capEl.textContent = '🔒 ' + caps[ci]; }, 2200);
+    nextEl.classList.remove('unlocked');
+    layout();
+    render();
+    const onResize = () => layout();
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearInterval(capTimer);
+      ov.removeEventListener('pointerdown', onTap);
+      window.removeEventListener('resize', onResize);
+      document.body.classList.remove('eu-frozen');
+      closeOverlay(ov, solved);
+    };
   }
 
-  // ---------- Árad a Tisza ----------
+  // ---------- Árad a Tisza: letörlés ----------
   function startTisza(ev) {
     const ov = $('#ov-tisza');
-    ov.querySelector('.ov-title').textContent = ev.title;
-    ov.querySelector('.ov-sub').textContent = ev.subtitle;
+    openOverlay(ov, ev);
     const canvas = ov.querySelector('canvas');
-    show(ov, true);
     const rect = ov.getBoundingClientRect();
     const W = Math.max(50, Math.round(rect.width)); const H = Math.max(50, Math.round(rect.height));
     canvas.width = W; canvas.height = H;
@@ -151,13 +281,13 @@
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.font = 'bold 15px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    caps.forEach((c, i) => ctx.fillText(c, W / 2, H * (0.6 + 0.12 * i)));
+    caps.slice(0, 3).forEach((c, i) => ctx.fillText(c, W / 2, H * (0.6 + 0.12 * i)));
     ctx.globalCompositeOperation = 'destination-out';
     ctx.strokeStyle = '#000'; ctx.fillStyle = '#000';
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(44, Math.min(W, H) * 0.16);
 
-    let last = null; let done = false; let lastCheck = 0;
+    let last = null; let lastCheck = 0;
     const pos = (e) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) }; };
     function wipedFraction() {
       const data = ctx.getImageData(0, 0, W, H).data;
@@ -172,12 +302,7 @@
       lastCheck = now;
       const f = wipedFraction();
       setMeter(ov, f / WIPE_NEEDED);
-      if (f >= WIPE_NEEDED && !done) {
-        done = true;
-        ov.classList.add('clearing');
-        if (window.NerSound) NerSound.cleared();
-        opts.onClear(ev.id);
-      }
+      if (f >= WIPE_NEEDED) markSolved(ov, ev);
     }
     const down = (e) => { e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} last = pos(e); ctx.beginPath(); ctx.arc(last.x, last.y, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill(); check(); };
     const move = (e) => {
@@ -193,14 +318,12 @@
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
-    setMeter(ov, 0);
-    ov.classList.remove('clearing');
     return () => {
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', up);
-      show(ov, false); ov.classList.remove('clearing');
+      closeOverlay(ov, solved);
     };
   }
 
@@ -208,7 +331,7 @@
 
   function stop() {
     if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } }
-    cleanup = null; current = null;
+    cleanup = null; current = null; solved = false;
     document.body.dataset.event = '';
   }
 
@@ -220,14 +343,14 @@
     const s = starters[ev.type];
     if (!s) return;
     current = ev;
+    solved = false;
     document.body.dataset.event = ev.type;
-    if (window.NerSound) NerSound.alarm();
+    sound('alarm');
     cleanup = s(ev);
   }
 
   window.NerDisasters = {
     init, update, stop,
-    isEu: () => !!(current && current.type === 'eu_eljaras'),
     current: () => current,
   };
 })();

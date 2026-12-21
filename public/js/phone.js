@@ -4,7 +4,6 @@
   const $ = (s) => document.querySelector(s);
   const TOKEN_KEY = 'ner-token';
   const NAME_KEY = 'ner-name';
-  const EU_DELAY = 1500;
 
   const socket = io({ transports: ['websocket', 'polling'], reconnectionDelay: 500, reconnectionDelayMax: 3000 });
   let token = localStorage.getItem(TOKEN_KEY) || '';
@@ -13,7 +12,6 @@
   let offset = 0; // szerveridő - helyi idő
   let panelKey = '';
   let controls = new Map();
-  const pending = new Map(); // controlId -> timeout (EU-késleltetés)
   let lastScreen = '';
   let lastCmdId = null;
   let lastTickSec = -1;
@@ -50,19 +48,6 @@
   const nameInput = $('#name');
   nameInput.value = localStorage.getItem(NAME_KEY) || '';
 
-  const needsMotionPermission = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
-  function requestMotion() {
-    if (!needsMotionPermission) return;
-    try {
-      DeviceMotionEvent.requestPermission().then((r) => {
-        localStorage.setItem('ner-motion', r);
-        $('#motion-btn').classList.toggle('hidden', r === 'granted');
-      }).catch(() => {});
-    } catch (e) { /* nem baj */ }
-  }
-  if (needsMotionPermission) $('#motion-btn').classList.remove('hidden');
-  $('#motion-btn').addEventListener('click', requestMotion);
-
   function doJoin(name, tok) {
     if (joining) return;
     joining = true;
@@ -88,7 +73,6 @@
   $('#join-form').addEventListener('submit', (e) => {
     e.preventDefault();
     NerSound.unlock();
-    requestMotion();
     const name = nameInput.value.trim();
     if (!name) { $('#join-error').textContent = 'Adj meg egy nevet!'; return; }
     nameInput.blur();
@@ -137,19 +121,6 @@
     if (!c) return;
     NerSound.unlock();
     if (c.type === 'button') NerSound.clack(); else NerSound.click();
-    if (NerDisasters.isEu()) {
-      // EU-eljárás: minden mozdulat 1,5 mp-et késik, a vezérlő "befagy"
-      if (pending.has(id)) return;
-      c.el.classList.add('pending');
-      NerSound.freeze();
-      pending.set(id, setTimeout(() => {
-        pending.delete(id);
-        c.el.classList.remove('pending');
-        if (c.type !== 'button') c.setState(value);
-        sendAction(id, value);
-      }, EU_DELAY));
-      return;
-    }
     if (c.type !== 'button') c.setState(value);
     flashCard(id, 'pressed');
     sendAction(id, value);
@@ -157,8 +128,6 @@
 
   function buildPanel(panel) {
     const el = $('#panel');
-    for (const t of pending.values()) clearTimeout(t);
-    pending.clear();
     el.innerHTML = '';
     controls = new Map();
     const n = panel.length;
@@ -184,7 +153,7 @@
     if (key !== panelKey) { panelKey = key; buildPanel(panel); }
     for (const ctrl of panel) {
       const c = controls.get(ctrl.id);
-      if (c && !c.isBusy() && !pending.has(ctrl.id)) c.setState(ctrl.state);
+      if (c && !c.isBusy()) c.setState(ctrl.state);
     }
   }
 

@@ -6,11 +6,13 @@ A játékmenet a „mindenki kiabál, senki sem érti” típusú kooperatív j�
 
 A témája a NER: a parancsok közismert hazai közéleti botrányokra utalnak (Hagyd ott Hankot!, Mássz le az ereszen!, Bújtasd el Matolcsyt! …), a katasztrófák pedig:
 
-| Katasztrófa | Mi történik | Mit kell tenni |
+| Katasztrófa | Mi történik | Mit kell tenni (érintéses minijáték) |
 |---|---|---|
-| **Ellenzéki összefogás** | Tüntetőtáblák takarják el a pultot | **Rázd meg** a telefont (vagy kopogtass rá gyorsan ~10-szer) |
-| **EU jogállamisági eljárás** | A pult „befagy”, minden mozdulat 1,5 mp-et késik | Kibírni, amíg lejár |
+| **Ellenzéki összefogás** | 7 tüntetőtábla takarja el a pultot | **Söpörd le** mindet: fogd meg a táblát, és húzd ki a képernyő szélén túlra, vagy pöccintsd el gyorsan. (Koppintásra vagy rövid húzásra visszaugrik.) |
+| **EU jogállamisági eljárás** | EU-kék fagy borítja a pultot, rajta 12 aranycsillag véletlen sorrendű számokkal | **Teljesítsd a mérföldköveket sorban**: koppintsd a csillagokat 1-től 12-ig. Rossz sorrendnél egy mérföldkő visszavonódik. A végén: „Források feloldva!” |
 | **Árad a Tisza** | Víz borítja a képernyőt | **Töröld le** az ujjaddal (~70%-ig) |
+
+Amíg a minijáték fut, a pult nem kezelhető. Egy figyelmes játékos 3–6 mp alatt megoldja; ha 11–16 mp alatt nem sikerül, a katasztrófa lejár, és fogy a Kétharmad. A kivetítő mutatja, kinél milyen katasztrófa van. Mozgásérzékelő nem kell (sima http-n a telefonok nem is engednék), minden érintéssel/egérrel működik.
 
 > Ez egy humoros, fikciós paródia. Minden grafika, hang és kód saját; nem kapcsolódik semmilyen kereskedelmi játékhoz.
 
@@ -24,9 +26,13 @@ A témája a NER: a parancsok közismert hazai közéleti botrányokra utalnak (
 |---|---|---|---|---|
 | ![](docs/screenshots/01-phone-join.png) | ![](docs/screenshots/03-phone-lobby.png) | ![](docs/screenshots/04-phone-play-1.png) | ![](docs/screenshots/04-phone-play-2.png) | ![](docs/screenshots/04-phone-play-3.png) |
 
-| Összefogás | EU-eljárás | Árad a Tisza | Szint kész | Vége |
+| Összefogás | …lesöprés közben | EU-eljárás | …mérföldkövek közben | Árad a Tisza | …törlés közben |
+|---|---|---|---|---|---|
+| ![](docs/screenshots/06-event-osszefogas.png) | ![](docs/screenshots/06b-event-osszefogas-solving.png) | ![](docs/screenshots/07-event-eu-eljaras.png) | ![](docs/screenshots/07b-event-eu-eljaras-solving.png) | ![](docs/screenshots/08-event-tisza.png) | ![](docs/screenshots/08b-event-tisza-solving.png) |
+
+| Szint kész | Vége | Összefogás 360 px | EU 360 px | Tisza 360 px |
 |---|---|---|---|---|
-| ![](docs/screenshots/06-event-osszefogas.png) | ![](docs/screenshots/07-event-eu-eljaras.png) | ![](docs/screenshots/08-event-tisza.png) | ![](docs/screenshots/09-phone-levelup.png) | ![](docs/screenshots/11-phone-gameover.png) |
+| ![](docs/screenshots/09-phone-levelup.png) | ![](docs/screenshots/11-phone-gameover.png) | ![](docs/screenshots/15-small-osszefogas.png) | ![](docs/screenshots/16b-small-eu-eljaras-solving.png) | ![](docs/screenshots/17-small-tisza.png) |
 
 További képek: [docs/screenshots](docs/screenshots) (szintváltás és vége a kivetítőn, 360 px széles telefon hosszú szövegekkel, tablet).
 
@@ -116,7 +122,7 @@ npm run validate-content # tartalomfájlok ellenőrzése
 
 Az E2E tesztek a rendszerre telepített Google Chrome-ot használják (`/usr/bin/google-chrome`, vagy a `chrome` csatornát). Ha nincs, előtte: `npx playwright install chromium`.
 
-Az E2E-ben minden telefonon egy „bot” elolvassa a parancsát, megkeresi, melyik telefonon van a vezérlő, és ott **valódi érintéssel/egérrel** működteti (kattintás, tekerő körbehúzása, csúszka húzása), kiállja a katasztrófákat (rázás szimulálása, koppintás, törlés), szinteket lép, majd tétlenül hagyja elfogyni a Kétharmadot.
+Az E2E-ben minden telefonon egy „bot” elolvassa a parancsát, megkeresi, melyik telefonon van a vezérlő, és ott **valódi érintéssel/egérrel** működteti (kattintás, tekerő körbehúzása, csúszka húzása), megoldja a katasztrófa-minijátékokat (táblák kihúzása/pöccintése egérrel és CDP-érintéssel, csillagok koppintása sorban – a rossz sorrendet is ellenőrizve –, törlés), ellenőrzi, hogy a megoldatlan katasztrófa lejártakor fogy a Kétharmad, szinteket lép, majd tétlenül hagyja elfogyni a Kétharmadot.
 
 ## Felépítés
 
@@ -138,7 +144,7 @@ test/                Egységtesztek           e2e/  Playwright tesztek és képe
 **NER-team** is a satirical, cooperative shouting party game (2–10 players) about Hungarian political scandals, played on phones over the local Wi-Fi with a laptop as the shared screen. All in-game text is Hungarian.
 
 - **Run:** `npm install && npm start` (Node 20+). Open `http://localhost:3000/` on the laptop (host screen with a QR code); players scan the QR code with their phones (same Wi-Fi) and join at `/join`.
-- **Gameplay:** each phone shows a control panel (buttons, toggles, rotary dials, sliders) and a timed command that usually refers to a control on someone else's phone – shout it out! Successes fill the progress bar; timeouts drain the shared health bar ("Kétharmad"). Disasters: shake the phone (or tap ~10×) to clear protest signs, wait out the slowed-down "EU procedure", wipe away the flood with your finger.
+- **Gameplay:** each phone shows a control panel (buttons, toggles, rotary dials, sliders) and a timed command that usually refers to a control on someone else's phone – shout it out! Successes fill the progress bar; timeouts drain the shared health bar ("Kétharmad"). Disasters are touch mini games that block the panel: fling/drag the protest signs off the screen, tap the 12 EU stars ("milestones") in numeric order, wipe away the flood with your finger. Unsolved disasters cost health when they time out. No motion sensors are needed.
 - **Config:** `PORT`, `HOST_IP` (override the LAN IP placed in the QR code), `CONTENT_DIR`. `/?solo=1` on the host allows a 1-player test game.
 - **Firewall:** allow incoming connections for Node.js (Windows: private networks; macOS: Firewall settings).
 - **Content:** edit `content/controls.json`, `events.json`, `texts.json`; check with `npm run validate-content`.

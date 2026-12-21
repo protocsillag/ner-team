@@ -70,3 +70,16 @@ test('LAN IP választás: HOST_IP felülírja, a Wi-Fi előnyt élvez a virtuál
   assert.equal(listCandidates(ifaces)[0].name, 'Wi-Fi');
   assert.equal(pickLanIp({}, { lo: [{ family: 'IPv4', address: '127.0.0.1', internal: true }] }), '127.0.0.1');
 });
+
+test('nincs rázásra (mozgásérzékelőre) utaló szöveg – minden katasztrófa érintéses minijáték', () => {
+  const fs = require('fs');
+  const files = ['content/events.json', 'content/texts.json', 'public/phone.html', 'public/js/disasters.js', 'public/js/phone.js', 'src/content.js', 'test/fixtures/long/events.json'];
+  for (const f of files) {
+    const txt = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    assert.ok(!/rázd|rázás|DeviceMotion|devicemotion/i.test(txt), f + ' még rázásra utal');
+  }
+  const { events } = loadContent(path.join(__dirname, '..', 'content'));
+  assert.match(events.osszefogas.subtitle, /Söpörd le/);
+  assert.match(events.eu_eljaras.subtitle, /mérföldk/);
+  assert.ok(events.osszefogas.slogans.length >= 6, 'legalább 6 tábla-szöveg');
+});

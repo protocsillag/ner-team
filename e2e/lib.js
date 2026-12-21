@@ -87,23 +87,26 @@ function assert(cond, msg) { if (!cond) throw new Error('Sikertelen ellenőrzés
 // ---------- UI-interakciók ----------
 class Lock { constructor() { this.p = Promise.resolve(); } run(fn) { const r = this.p.then(fn, fn); this.p = r.catch(() => {}); return r; } }
 
-async function touchPath(page, pts) {
+async function touchPath(page, pts, delay = 0, holdMs = 0) {
   const cdp = await page.context().newCDPSession(page);
   const tp = (p) => [{ x: p.x, y: p.y, id: 1, radiusX: 8, radiusY: 8, force: 1 }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(pts[0]) });
-  for (let i = 1; i < pts.length; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(pts[i]) }); }
+  for (let i = 1; i < pts.length; i++) { if (delay) await sleep(delay); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(pts[i]) }); }
+  if (holdMs) await sleep(holdMs);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
 }
 
-async function mousePath(page, pts) {
+async function mousePath(page, pts, delay = 0, holdMs = 0) {
   await page.mouse.move(pts[0].x, pts[0].y);
   await page.mouse.down();
-  for (let i = 1; i < pts.length; i++) await page.mouse.move(pts[i].x, pts[i].y);
+  for (let i = 1; i < pts.length; i++) { if (delay) await sleep(delay); await page.mouse.move(pts[i].x, pts[i].y); }
+  if (holdMs) await sleep(holdMs);
   await page.mouse.up();
 }
 
-async function dragPath(page, pts, touch) { return touch ? touchPath(page, pts) : mousePath(page, pts); }
+/** Húzás pontsoron át. delay: várakozás lépésenként (lassú húzás), holdMs: megállás elengedés előtt. */
+async function dragPath(page, pts, touch, delay = 0, holdMs = 0) { return touch ? touchPath(page, pts, delay, holdMs) : mousePath(page, pts, delay, holdMs); }
 
 const SWEEP = 240;
 const dialAngle = (i, n) => (n <= 1 ? 0 : -SWEEP / 2 + (i * SWEEP) / (n - 1));
@@ -167,31 +170,84 @@ async function activeOverlay(page) {
   });
 }
 
-async function tapOverlay(page, times = 10) {
-  const b = await (await page.$('#ov-osszefogas')).boundingBox();
-  for (let i = 0; i < times; i++) {
-    await page.touchscreen.tap(b.x + 30 + ((i * 37) % (b.width - 60)), b.y + 30 + ((i * 53) % (b.height - 60)));
+/** A legfelső (megfogható) tüntetőtábla adatai, vagy null, ha nincs több. */
+async function topSign(page) {
+  return page.evaluate(() => {
+    const ov = document.getElementById('ov-osszefogas');
+    const or = ov.getBoundingClientRect();
+    const signs = [...ov.querySelectorAll('.sign:not(.gone)')];
+    for (const s of signs.reverse()) {
+      const b = s.querySelector('.board').getBoundingClientRect();
+      const x = b.left + b.width / 2; const y = b.top + b.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && hit.closest('.sign') === s) return { x, y, left: signs.length, ov: { left: or.left, right: or.right, top: or.top, bottom: or.bottom } };
+    }
+    return signs.length ? { x: null, left: signs.length } : null;
+  });
+}
+const signsLeft = (page) => page.$$eval('#ov-osszefogas .sign:not(.gone)', (l) => l.length);
+
+/**
+ * Egy tábla eltávolítása valódi húzással.
+ * mode: 'fling' = gyors pöccintés a közelebbi oldal felé; 'drag' = lassú húzás a képernyő szélén túlra;
+ * 'short' = lassú, rövid húzás a pulton belül (ettől NEM szabad eltűnnie).
+ */
+async function flingSign(page, { touch = false, mode = 'fling' } = {}) {
+  const t = await topSign(page);
+  if (!t || t.x == null) return false;
+  const vw = page.viewportSize().width;
+  const dir = t.x < (t.ov.left + t.ov.right) / 2 ? -1 : 1;
+  const pts = [{ x: t.x, y: t.y }];
+  if (mode === 'fling') {
+    for (let k = 1; k <= 5; k++) pts.push({ x: t.x + dir * 30 * k, y: t.y - 6 * k });
+    await dragPath(page, pts, touch);
+  } else if (mode === 'drag') {
+    const edge = dir < 0 ? 1 : vw - 1;
+    const n = Math.max(4, Math.ceil(Math.abs(edge - t.x) / 15));
+    for (let k = 1; k <= n; k++) pts.push({ x: t.x + ((edge - t.x) * k) / n, y: t.y });
+    await dragPath(page, pts, touch, 50, 150);
+  } else {
+    for (let k = 1; k <= 4; k++) pts.push({ x: t.x + dir * 10 * k, y: t.y + 5 * k });
+    await dragPath(page, pts, touch, 60, 150);
+  }
+  return true;
+}
+
+/** Minden tábla lesöprése. Visszaadja a mozdulatok számát. */
+async function flingAll(page, { touch = false, mode = 'fling' } = {}) {
+  let n = 0;
+  for (let k = 0; k < 20; k++) {
+    if (!(await signsLeft(page))) break;
+    if (await flingSign(page, { touch: touch === 'alt' ? k % 2 === 0 : touch, mode })) n++;
+    else await sleep(50);
+    await sleep(30);
+  }
+  return n;
+}
+
+/** EU-csillagok állapota: [{ n, x, y, done }] a számuk sorrendjében. */
+async function euStars(page) {
+  return page.$$eval('#ov-eu .eu-star', (l) => l.map((b) => { const r = b.getBoundingClientRect(); return { n: Number(b.dataset.n), x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, done: b.classList.contains('done') }; }).sort((a, b) => a.n - b.n));
+}
+
+async function tapAt(page, x, y, touch) {
+  if (touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y);
+}
+
+/** A mérföldkövek megkoppintása sorrendben (a még nem teljesítettektől). */
+async function tapStars(page, { touch = true, upTo = 12 } = {}) {
+  const stars = await euStars(page);
+  for (const s of stars) {
+    if (s.done || s.n > upTo) continue;
+    await tapAt(page, s.x, s.y, touch);
     await sleep(40);
   }
 }
 
-async function shakePhone(page, shakes = 6) {
-  await page.evaluate(async (n) => {
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    for (let i = 0; i < n; i++) {
-      const s = i % 2 ? -1 : 1;
-      window.dispatchEvent(new DeviceMotionEvent('devicemotion', {
-        acceleration: { x: 22 * s, y: 6, z: 3 },
-        accelerationIncludingGravity: { x: 22 * s, y: 15.8, z: 3 },
-        rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 16,
-      }));
-      await sleep(200);
-    }
-  }, shakes);
-}
-
 async function wipe(page, { touch = true } = {}) {
-  const b = await (await page.$('#ov-tisza canvas')).boundingBox();
+  const el = await page.$('#ov-tisza canvas');
+  const b = el && await el.boundingBox();
+  if (!b) return; // közben eltűnt (pl. szintváltás)
   const rows = 9;
   const pts = [];
   for (let r = 0; r <= rows; r++) {
@@ -204,7 +260,8 @@ async function wipe(page, { touch = true } = {}) {
 
 async function clearOwnEvent(page) {
   const ov = await activeOverlay(page);
-  if (ov === 'ov-osszefogas') { await tapOverlay(page, 11); return ov; }
+  if (ov === 'ov-osszefogas') { await flingAll(page, { touch: 'alt' }); return ov; }
+  if (ov === 'ov-eu') { await tapStars(page, { touch: true }); return ov; }
   if (ov === 'ov-tisza') { await wipe(page, { touch: true }); return ov; }
   return ov;
 }
@@ -241,7 +298,7 @@ function createBots(phones, contentDir) {
         if (screen !== 'play') { await sleep(200); continue; }
         // saját katasztrófa elhárítása
         const ov = await activeOverlay(page);
-        if (ov === 'ov-osszefogas' || ov === 'ov-tisza') { await locks[i].run(() => clearOwnEvent(page)); stats.cleared++; await sleep(300); continue; }
+        if (ov) { await locks[i].run(() => clearOwnEvent(page)); stats.cleared++; await sleep(300); continue; }
         const cmd = await page.$eval('#cmd-text', (e) => ({ text: e.textContent, id: e.dataset.cmdId || '' }));
         if (!cmd.id || cmd.id === lastDone) { await sleep(120); continue; }
         const m = byText.get(cmd.text);
@@ -250,13 +307,13 @@ function createBots(phones, contentDir) {
         if (j < 0) { await sleep(150); continue; }
         const target = phones[j];
         const tov = await activeOverlay(target);
-        if (tov === 'ov-osszefogas' || tov === 'ov-tisza') { await sleep(200); continue; } // a gazdája majd elhárítja
+        if (tov) { await sleep(200); continue; } // a gazdája majd elhárítja
         const ctrl = byId.get(m.id);
         opCount++;
         const did = await locks[j].run(() => operate(target, ctrl, m.value, { touch: opCount % 2 === 0 }));
         if (did) stats.ops++;
         lastDone = cmd.id;
-        // várunk, hogy a parancs lecserélődjön (EU-eljárásnál 1,5 mp késés is lehet)
+        // várunk, hogy a parancs lecserélődjön
         const t0 = Date.now();
         while (running && Date.now() - t0 < 4000) {
           const id = await page.$eval('#cmd-text', (e) => e.dataset.cmdId || '').catch(() => '');
@@ -285,4 +342,4 @@ function createBots(phones, contentDir) {
 
 function ensureDir(d) { fs.mkdirSync(d, { recursive: true }); return d; }
 
-module.exports = { dragPath, ROOT, sleep, log, startServer, launchBrowser, openHost, openPhone, joinPhone, hostView, phoneView, waitFor, assert, operate, tapDial, activeOverlay, tapOverlay, shakePhone, wipe, clearOwnEvent, createBots, ensureDir, dialAngle };
+module.exports = { dragPath, ROOT, sleep, log, startServer, launchBrowser, openHost, openPhone, joinPhone, hostView, phoneView, waitFor, assert, operate, tapDial, activeOverlay, topSign, signsLeft, flingSign, flingAll, euStars, tapAt, tapStars, wipe, clearOwnEvent, createBots, ensureDir, dialAngle };

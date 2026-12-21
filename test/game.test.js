@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { Game, MAX_PLAYERS, cleanName, LOBBY_GRACE_MS } = require('../src/game');
+const { Game, MAX_PLAYERS, cleanName, LOBBY_GRACE_MS, EVENT_DEFS } = require('../src/game');
 const { loadContent } = require('../src/content');
 
 const seed = loadContent(path.join(__dirname, '..', 'content'));
@@ -219,34 +219,50 @@ test('időtúllépés: életerő csökken, új parancs; 0-nál játék vége; ú
   assert.equal(g.health, 100);
 });
 
-test('események életciklusa: indul, takarítható, EU nem takarítható, lejárat → sebzés', () => {
+test('események életciklusa: indul, mindhárom minijáték takarítható, lejárat → sebzés', () => {
   const { g, ps } = mkGame(3, { options: { eventDamage: 5 } });
   g.start(0);
   const e1 = g.startEvent(ps[0].id, 'osszefogas', 0);
-  assert.ok(e1 && e1.clearable && e1.texts.length > 0);
+  assert.ok(e1 && e1.clearable && e1.texts.length >= 6, 'elég tábla-szöveg');
   assert.equal(g.startEvent(ps[0].id, 'tisza', 0), null, 'egyszerre egy esemény/telefon');
   assert.equal(g.clearEvent(ps[0].id, 'rossz-id', 1), false);
   assert.equal(g.clearEvent(ps[0].id, e1.id, 1), true);
   assert.equal(ps[0].event, null);
   assert.equal(g.stats.eventsCleared, 1);
+  assert.equal(g.clearEvent(ps[0].id, e1.id, 2), false, 'kétszer nem lehet elhárítani');
 
+  // EU-eljárás: most már minijáték, takarítható
   const eu = g.startEvent(ps[1].id, 'eu_eljaras', 0);
-  assert.equal(eu.clearable, false);
-  assert.equal(g.clearEvent(ps[1].id, eu.id, 1), false);
-  assert.ok(eu.duration >= 8000 && eu.duration <= 12000);
+  assert.equal(eu.clearable, true);
+  assert.ok(eu.duration >= 12000 && eu.duration <= 16000, 'EU-időtartam: ' + eu.duration);
+  assert.ok(eu.texts.length > 0);
+  assert.equal(g.clearEvent(ps[1].id, eu.id, 1), true);
+  assert.equal(g.stats.eventsCleared, 2);
 
-  const t = g.startEvent(ps[2].id, 'tisza', 0, 5000);
-  const hp = g.health;
-  // a parancsok ne járjanak le közben
-  for (const p of ps) p.command.expiresAt = 1e9;
-  g.tick(4999);
-  assert.ok(ps[2].event);
-  g.tick(5000);
-  assert.equal(ps[2].event, null);
-  assert.equal(g.health, hp - 5, 'el nem takarított árvíz sebez');
-  g.tick(eu.endsAt);
-  assert.equal(ps[1].event, null, 'EU-eljárás lejár');
-  assert.equal(g.health, hp - 5, 'EU-eljárás lejárta nem sebez');
+  for (const type of Object.keys(EVENT_DEFS)) {
+    const d = EVENT_DEFS[type];
+    assert.ok(d.clearable, type + ' takarítható');
+    assert.ok(d.minDur >= 10000 && d.maxDur <= 16000, type + ': 3–6 mp-es megoldáshoz bőven elég idő');
+  }
+
+  // lejárat → sebzés, mindhárom típusnál
+  for (const p of ps) p.command.expiresAt = 1e9; // a parancsok ne járjanak le közben
+  let hp = g.health;
+  const types = ['osszefogas', 'eu_eljaras', 'tisza'];
+  types.forEach((type, i) => g.startEvent(ps[i].id, type, 100, 5000));
+  g.tick(5099);
+  assert.ok(ps.every((p) => p.event), 'még tart');
+  assert.equal(g.health, hp);
+  g.tick(5100);
+  assert.ok(ps.every((p) => !p.event), 'mind lejárt');
+  assert.equal(g.health, hp - 3 * 5, 'minden el nem hárított katasztrófa sebez');
+  assert.equal(g.stats.eventsFailed, 3);
+  // lejárt eseményt már nem lehet elhárítani
+  const late = g.startEvent(ps[0].id, 'eu_eljaras', 6000, 1000);
+  hp = g.health;
+  g.tick(7000);
+  assert.equal(g.clearEvent(ps[0].id, late.id, 7001), false);
+  assert.equal(g.health, hp - 5);
   assert.equal(g.startEvent('nincs', 'tisza', 0), null);
   assert.equal(g.startEvent(ps[0].id, 'ismeretlen', 0), null);
 });

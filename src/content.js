@@ -20,12 +20,12 @@ const LIMITS = {
 const DEFAULT_EVENTS = {
   osszefogas: {
     title: 'Ellenzéki összefogás!',
-    subtitle: 'Rázd meg a telefont, hogy szétessen!',
+    subtitle: 'Söpörd le a tüntetőtáblákat!',
     slogans: ['Elég volt!', 'Fogjunk össze!', 'Közös jelölt!', 'Mondjon le!'],
   },
   eu_eljaras: {
     title: 'EU jogállamisági eljárás',
-    subtitle: 'Minden mozdulat lelassul…',
+    subtitle: 'Teljesítsd a mérföldköveket sorban!',
     captions: ['Forrás felfüggesztve', 'Befagyasztva'],
   },
   tisza: {

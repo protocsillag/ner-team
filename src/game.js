@@ -32,9 +32,11 @@ const DEFAULT_OPTIONS = {
   panelSizes: [4, 5, 6], // 1., 2., 3+. szint
 };
 
+// Mindhárom katasztrófa egy érintéses minijáték a telefonon (táblák lesöprése,
+// mérföldkövek sorrendben, törlés). Aki nem oldja meg időben, sebez.
 const EVENT_DEFS = {
-  osszefogas: { clearable: true, minDur: 10000, maxDur: 15000 },
-  eu_eljaras: { clearable: false, minDur: 8000, maxDur: 12000 },
+  osszefogas: { clearable: true, minDur: 11000, maxDur: 15000 },
+  eu_eljaras: { clearable: true, minDur: 12000, maxDur: 16000 },
   tisza: { clearable: true, minDur: 11000, maxDur: 15000 },
 };
 

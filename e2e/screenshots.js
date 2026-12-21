@@ -63,6 +63,47 @@ async function coverAllTypes(host, phones, k) {
   return false;
 }
 
+/** Katasztrófa-overlay ellenőrzése: csillagok ≥44 px és a képernyőn belül, táblák a pulton belül, címdoboz nem lóg ki. */
+async function disasterProblems(page, label) {
+  const probs = await page.evaluate(() => {
+    const out = [];
+    const ov = document.querySelector('.overlay:not(.hidden)');
+    if (!ov) return ['nincs látható overlay'];
+    const or = ov.getBoundingClientRect();
+    const inside = (r, slack = 1) => r.left >= or.left - slack && r.right <= or.right + slack && r.top >= or.top - slack && r.bottom <= or.bottom + slack;
+    const tb = ov.querySelector('.ov-title-box').getBoundingClientRect();
+    if (!inside(tb)) out.push('címdoboz kilóg');
+    ov.querySelectorAll('.ov-title, .ov-sub, .eu-caption, .ov-count').forEach((e) => { if (e.scrollWidth > e.clientWidth + 1) out.push('levágott szöveg: ' + e.textContent); });
+    ov.querySelectorAll('.eu-star').forEach((s) => {
+      const r = s.getBoundingClientRect();
+      if (r.width < 44 || r.height < 44) out.push(`kicsi csillag ${s.dataset.n}: ${Math.round(r.width)}px`);
+      if (!inside(r)) out.push('csillag kilóg: ' + s.dataset.n);
+      if (r.top < tb.bottom - 2 && r.bottom > tb.top && r.right > tb.left && r.left < tb.right) out.push('csillag a címdoboz alatt: ' + s.dataset.n);
+    });
+    ov.querySelectorAll('.sign').forEach((s) => {
+      const r = s.querySelector('.board').getBoundingClientRect();
+      if (!inside(r, 12)) out.push('tábla kilóg: ' + s.textContent);
+      const b = s.querySelector('.board');
+      if (b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1) out.push('tábla szövege levágva: ' + b.textContent);
+    });
+    return out;
+  });
+  for (const p of probs) log(`  ! ${label}: ${p}`);
+  return probs;
+}
+
+/** Egy tábla félúton megfogva tartása, amíg a képernyőkép elkészül. */
+async function holdDrag(page, fn) {
+  const t = await L.topSign(page);
+  if (!t || t.x == null) return fn();
+  await page.mouse.move(t.x, t.y);
+  await page.mouse.down();
+  for (let k = 1; k <= 6; k++) { await page.mouse.move(t.x + 14 * k, t.y - 8 * k); await sleep(60); }
+  const r = await fn();
+  await page.mouse.up();
+  return r;
+}
+
 async function main() {
   const allProblems = [];
   const browser = await L.launchBrowser();
@@ -94,28 +135,34 @@ async function main() {
     const ids = [];
     for (const p of phones) ids.push((await L.phoneView(p)).me.id);
     const trig = (i, type) => host.evaluate(([pid, t]) => window.__nerHost.socket.emit('debug:event', { playerId: pid, type: t, duration: 60000 }), [ids[i], type]);
+    // Ellenzéki összefogás: kezdő állapot, majd 3 tábla lesöpörve + egy éppen húzott tábla
     await trig(0, 'osszefogas');
     await phones[0].waitForSelector('#ov-osszefogas:not(.hidden)');
     await sleep(800);
-    allProblems.push(...await shot(phones[0], '06-event-osszefogas', false));
+    allProblems.push(...await shot(phones[0], '06-event-osszefogas', false), ...await disasterProblems(phones[0], '06-event-osszefogas'));
+    for (let k = 0; k < 3; k++) { await L.flingSign(phones[0], { touch: k % 2 === 1 }); await sleep(80); }
+    await sleep(500);
+    await holdDrag(phones[0], () => shot(phones[0], '06b-event-osszefogas-solving', false));
+    // EU-eljárás: kezdő állapot, majd 5 mérföldkő teljesítve + egy rossz koppintás
     await trig(1, 'eu_eljaras');
     await phones[1].waitForSelector('#ov-eu:not(.hidden)');
-    // mutassuk a "befagyott" állapotot egy mozdulat közben
-    const v1 = await L.phoneView(phones[1]);
-    const tgt = v1.panel.find((c) => c.type === 'toggle' || c.type === 'button');
-    if (tgt) {
-      const ctrl = bots.byId.get(tgt.id);
-      await L.operate(phones[1], ctrl, tgt.type === 'toggle' ? !tgt.state : null);
-      await sleep(250);
-    }
-    allProblems.push(...await shot(phones[1], '07-event-eu-eljaras', false));
+    await sleep(600);
+    allProblems.push(...await shot(phones[1], '07-event-eu-eljaras', false), ...await disasterProblems(phones[1], '07-event-eu-eljaras'));
+    await L.tapStars(phones[1], { touch: true, upTo: 6 });
+    const wrong = (await L.euStars(phones[1])).find((st) => st.n === 10);
+    await L.tapAt(phones[1], wrong.x, wrong.y, true);
+    await sleep(120);
+    allProblems.push(...await shot(phones[1], '07b-event-eu-eljaras-solving', false));
+    // Árad a Tisza: kezdő állapot, majd részben letörölve
     await trig(2, 'tisza');
     await phones[2].waitForSelector('#ov-tisza:not(.hidden)');
+    await sleep(300);
+    allProblems.push(...await shot(phones[2], '08-event-tisza', false), ...await disasterProblems(phones[2], '08-event-tisza'));
     const b = await (await phones[2].$('#ov-tisza canvas')).boundingBox();
     const pts = [];
     for (let k = 0; k <= 12; k++) pts.push({ x: b.x + 30 + k * ((b.width - 60) / 12), y: b.y + b.height * 0.55 + Math.sin(k) * 40 });
     await L.dragPath(phones[2], pts, true);
-    allProblems.push(...await shot(phones[2], '08-event-tisza', false));
+    allProblems.push(...await shot(phones[2], '08b-event-tisza-solving', false));
     allProblems.push(...await shot(host, '05-host-play', false));
 
     // szint teljesítve
@@ -152,6 +199,20 @@ async function main() {
       await sleep(200);
     }
     for (let i = 0; i < 3; i++) allProblems.push(...await shot(phones[i], `13-small-360-long-${i + 1}`));
+    // katasztrófák kis képernyőn (360×640)
+    const sids = [];
+    for (const p of phones) sids.push((await L.phoneView(p)).me.id);
+    const strig = (i, type) => host.evaluate(([pid, t]) => window.__nerHost.socket.emit('debug:event', { playerId: pid, type: t, duration: 60000 }), [sids[i], type]);
+    await strig(0, 'osszefogas'); await strig(1, 'eu_eljaras'); await strig(2, 'tisza');
+    await phones[0].waitForSelector('#ov-osszefogas:not(.hidden)');
+    await phones[1].waitForSelector('#ov-eu:not(.hidden)');
+    await phones[2].waitForSelector('#ov-tisza:not(.hidden)');
+    await sleep(800);
+    const sn = ['15-small-osszefogas', '16-small-eu-eljaras', '17-small-tisza'];
+    for (let i = 0; i < 3; i++) allProblems.push(...await shot(phones[i], sn[i], false), ...await disasterProblems(phones[i], sn[i]));
+    await L.tapStars(phones[1], { touch: true, upTo: 4 });
+    allProblems.push(...await shot(phones[1], '16b-small-eu-eljaras-solving', false));
+    await host.evaluate(() => window.__nerHost.socket.emit('debug:options', { eventRate: 0 }));
     // tablet
     const tab = await L.openPhone(browser, srv.base, { errors, viewport: { width: 768, height: 1024 }, label: 'tablet' });
     await host.evaluate(() => window.__nerHost.socket.emit('debug:gameover'));

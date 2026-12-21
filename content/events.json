@@ -1,8 +1,8 @@
 {
   "osszefogas": {
     "title": "Ellenzéki összefogás!",
-    "subtitle": "Rázd meg a telefont, hogy szétessenek!",
-    "hint": "Minél erősebben rázod, annál gyorsabban veszekednek össze.",
+    "subtitle": "Söpörd le a tüntetőtáblákat!",
+    "hint": "Fogd meg a táblát, és hajítsd ki a képernyőről – ha mind eltűnt, összevesztek.",
     "slogans": [
       "Mocskos Fidesz!",
       "Elég volt!",
@@ -28,7 +28,7 @@
   },
   "eu_eljaras": {
     "title": "EU jogállamisági eljárás!",
-    "subtitle": "Az uniós pénzek befagytak – minden lassabban megy!",
+    "subtitle": "Teljesítsd a mérföldköveket sorban!",
     "captions": [
       "Uniós források felfüggesztve",
       "Feltételességi mechanizmus aktiválva",
@@ -36,7 +36,7 @@
       "Az OLAF vizsgálódik",
       "Kérjük, csatolja a 47/B. nyomtatványt"
     ],
-    "cleared": "Felszabadítottak pár milliárdot. Mehet tovább a buli!"
+    "cleared": "Források feloldva! Mehet tovább a buli!"
   },
   "tisza": {
     "title": "Árad a Tisza!",
