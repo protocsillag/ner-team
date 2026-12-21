@@ -1,0 +1,514 @@
+'use strict';
+// NER-team játéklogika – szerveroldali, tiszta (az időt kívülről kapja, a véletlent injektálhatjuk).
+
+const { EventEmitter } = require('events');
+const crypto = require('crypto');
+
+const MAX_PLAYERS = 10;
+const MIN_PLAYERS = 2;
+const NAME_MAX = 16;
+const LOBBY_GRACE_MS = 45000; // ennyi ideig tartjuk a lecsatlakozott játékost a lobbiban
+
+const DEFAULT_OPTIONS = {
+  maxPlayers: MAX_PLAYERS,
+  // Szint célja: (base + perPlayer * n) * (1 + levelGrowth * (szint-1)), * targetScale
+  targetBase: 10,
+  targetPerPlayer: 5,
+  levelGrowth: 0.1,
+  targetScale: 1,
+  fixedTarget: 0, // >0 esetén minden szint célja ennyi (teszteléshez)
+  // Parancsidő: max(cmdMin, cmdStart - cmdStep*(szint-1)) másodperc * cmdTimeScale
+  cmdStart: 12,
+  cmdMin: 7,
+  cmdStep: 1,
+  cmdTimeScale: 1,
+  startHealth: 100,
+  timeoutDamage: 8,
+  eventDamage: 5, // ha a takarítható eseményt nem takarítják el időben
+  levelHeal: 10,
+  eventRate: 1, // 0 = nincs véletlen esemény
+  firstEventDelay: 15000,
+  otherPanelBias: 0.75,
+  panelSizes: [4, 5, 6], // 1., 2., 3+. szint
+};
+
+const EVENT_DEFS = {
+  osszefogas: { clearable: true, minDur: 10000, maxDur: 15000 },
+  eu_eljaras: { clearable: false, minDur: 8000, maxDur: 12000 },
+  tisza: { clearable: true, minDur: 11000, maxDur: 15000 },
+};
+
+function cleanName(name) {
+  const s = String(name == null ? '' : name).replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim();
+  return Array.from(s).slice(0, NAME_MAX).join('');
+}
+
+class Game extends EventEmitter {
+  constructor({ content, rng = Math.random, options = {} } = {}) {
+    super();
+    if (!content || !Array.isArray(content.controls)) throw new Error('content.controls kell');
+    this.content = content;
+    this.rng = rng;
+    this.opts = { ...DEFAULT_OPTIONS, ...options };
+    this.controlsById = new Map(content.controls.map((c) => [c.id, c]));
+    this.players = new Map(); // id -> player
+    this.order = []; // csatlakozási sorrend
+    this.nextId = 1;
+    this.resetGame();
+  }
+
+  // ---------- segédek ----------
+  rand(n) { return Math.floor(this.rng() * n); }
+  pick(arr) { return arr[this.rand(arr.length)]; }
+  shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = this.rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  changed() { this.emit('change'); }
+  fx(playerId, kind, extra) { this.emit('fx', { playerId, kind, ...extra }); }
+
+  resetGame() {
+    this.state = 'lobby';
+    this.level = 0;
+    this.progress = 0;
+    this.target = 0;
+    this.health = this.opts.startHealth;
+    this.controlState = new Map();
+    this.owner = new Map(); // controlId -> playerId
+    this.nextEventAt = Infinity;
+    this.feed = [];
+    this.message = '';
+    this.solo = false;
+    this.startedAt = 0;
+    this.endedAt = 0;
+    this.stats = { completed: 0, failed: 0, eventsStarted: 0, eventsCleared: 0, eventsFailed: 0, wrong: 0 };
+    for (const p of this.players.values()) this.resetPlayer(p);
+  }
+
+  resetPlayer(p) {
+    p.panel = [];
+    p.command = null;
+    p.event = null;
+    p.ready = false;
+    p.stats = { completed: 0, ownCompleted: 0, failed: 0, cleared: 0, actions: 0 };
+  }
+
+  get connectedPlayers() { return this.order.map((id) => this.players.get(id)).filter((p) => p && p.connected); }
+  get playerList() { return this.order.map((id) => this.players.get(id)).filter(Boolean); }
+
+  log(text, now) {
+    this.feed.unshift({ text, t: now || Date.now() });
+    if (this.feed.length > 8) this.feed.length = 8;
+  }
+
+  // ---------- játékosok ----------
+  join(name, token, now = Date.now()) {
+    if (token) {
+      const existing = this.playerList.find((p) => p.token === token);
+      if (existing) {
+        this.setConnected(existing.id, true, now);
+        const n = cleanName(name);
+        if (n && this.state === 'lobby') existing.name = n;
+        this.changed();
+        return { ok: true, player: existing, reconnected: true };
+      }
+    }
+    const n = cleanName(name);
+    if (!n) return { ok: false, error: 'Adj meg egy nevet!', code: 'name' };
+    if (this.state !== 'lobby') return { ok: false, error: 'A játék már folyik. Várd meg, amíg véget ér, és csatlakozz az új játékhoz!', code: 'running' };
+    if (this.playerList.length >= this.opts.maxPlayers) return { ok: false, error: `Megtelt a csapat! Legfeljebb ${this.opts.maxPlayers} játékos lehet.`, code: 'full' };
+    let finalName = n;
+    const taken = (x) => this.playerList.some((p) => p.name.toLocaleLowerCase('hu') === x.toLocaleLowerCase('hu'));
+    for (let i = 2; taken(finalName); i++) finalName = Array.from(n).slice(0, NAME_MAX - 2).join('') + ' ' + i;
+    const p = {
+      id: 'p' + this.nextId++,
+      token: crypto.randomBytes(12).toString('hex'),
+      name: finalName,
+      connected: true,
+      disconnectedAt: 0,
+      joinedAt: now,
+    };
+    this.resetPlayer(p);
+    this.players.set(p.id, p);
+    this.order.push(p.id);
+    this.changed();
+    return { ok: true, player: p, reconnected: false };
+  }
+
+  leave(playerId, now = Date.now()) {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    if (this.state === 'lobby' || this.state === 'gameover') {
+      this.players.delete(playerId);
+      this.order = this.order.filter((id) => id !== playerId);
+      this.changed();
+    } else {
+      this.setConnected(playerId, false, now);
+    }
+  }
+
+  setConnected(playerId, connected, now = Date.now()) {
+    const p = this.players.get(playerId);
+    if (!p || p.connected === connected) return;
+    p.connected = connected;
+    p.disconnectedAt = connected ? 0 : now;
+    if (!connected && this.state === 'playing') {
+      // A lecsatlakozott játékos parancsa szünetel; a rá irányuló parancsokat büntetés nélkül cseréljük.
+      p.command = null;
+      if (p.event) p.event = null;
+      for (const q of this.connectedPlayers) {
+        if (q.command && this.owner.get(q.command.controlId) === p.id) this.issueCommand(q, now);
+      }
+    }
+    if (connected && this.state === 'playing' && !p.command) this.issueCommand(p, now);
+    if (this.state === 'interlevel') this.checkAllReady(now);
+    this.changed();
+  }
+
+  // ---------- játék indítása / szintek ----------
+  canStart(solo) {
+    const n = this.connectedPlayers.length;
+    const min = solo ? 1 : MIN_PLAYERS;
+    if (this.state !== 'lobby') return { ok: false, error: 'A játék már elindult.' };
+    if (n < min) return { ok: false, error: solo ? 'Legalább 1 játékos kell.' : `Legalább ${MIN_PLAYERS} játékos kell az indításhoz.` };
+    if (this.content.controls.length < n) return { ok: false, error: 'Túl kevés vezérlő van a tartalomfájlban ennyi játékoshoz.' };
+    return { ok: true };
+  }
+
+  start(now = Date.now(), { solo = false } = {}) {
+    const c = this.canStart(solo);
+    if (!c.ok) return c;
+    // A lobbiban lecsatlakozott játékosokat kivesszük
+    for (const p of this.playerList) if (!p.connected) { this.players.delete(p.id); }
+    this.order = this.order.filter((id) => this.players.has(id));
+    this.solo = solo;
+    this.startedAt = now;
+    this.level = 0;
+    this.health = this.opts.startHealth;
+    this.feed = [];
+    this.startLevel(1, now);
+    return { ok: true };
+  }
+
+  panelSizeFor(level, nPlayers) {
+    const sizes = this.opts.panelSizes;
+    const desired = sizes[Math.min(level - 1, sizes.length - 1)];
+    const possible = Math.floor(this.content.controls.length / Math.max(1, nPlayers));
+    return Math.max(1, Math.min(desired, possible));
+  }
+
+  targetFor(level, n) {
+    if (this.opts.fixedTarget > 0) return this.opts.fixedTarget;
+    const o = this.opts;
+    return Math.max(3, Math.round((o.targetBase + o.targetPerPlayer * n) * (1 + o.levelGrowth * (level - 1)) * o.targetScale));
+  }
+
+  cmdDuration(level) {
+    const o = this.opts;
+    return Math.round(Math.max(o.cmdMin, o.cmdStart - o.cmdStep * (level - 1)) * 1000 * o.cmdTimeScale);
+  }
+
+  startLevel(level, now) {
+    this.level = level;
+    this.state = 'playing';
+    this.progress = 0;
+    const players = this.connectedPlayers;
+    this.target = this.targetFor(level, players.length);
+    this.dealPanels(players);
+    this.levelStartedAt = now;
+    this.nextEventAt = this.opts.eventRate > 0 ? now + this.opts.firstEventDelay / this.opts.eventRate : Infinity;
+    for (const p of players) { p.ready = false; p.event = null; p.command = null; }
+    for (const p of this.shuffle(players)) this.issueCommand(p, now);
+    this.log(`${level}. szint indul!`, now);
+    this.changed();
+  }
+
+  dealPanels(players) {
+    const size = this.panelSizeFor(this.level, players.length);
+    const pool = this.shuffle(this.content.controls);
+    this.owner = new Map();
+    this.controlState = new Map();
+    for (const p of this.playerList) p.panel = [];
+    let i = 0;
+    for (const p of players) {
+      p.panel = pool.slice(i, i + size).map((c) => c.id);
+      i += size;
+      for (const id of p.panel) {
+        this.owner.set(id, p.id);
+        const c = this.controlsById.get(id);
+        if (c.type === 'toggle') this.controlState.set(id, this.rng() < 0.5);
+        else if (c.type === 'dial' || c.type === 'slider') this.controlState.set(id, this.rand(c.values.length));
+        else this.controlState.set(id, null);
+      }
+    }
+  }
+
+  /** Új parancs a játékosnak. Soha nem kéri azt az állapotot, amiben a vezérlő már van. */
+  issueCommand(p, now) {
+    p.command = null;
+    if (this.state !== 'playing' || !p.connected) return null;
+    const busy = new Set();
+    for (const q of this.players.values()) if (q.command) busy.add(q.command.controlId);
+    const candidates = [];
+    for (const q of this.connectedPlayers) {
+      for (const id of q.panel) if (!busy.has(id)) candidates.push({ id, own: q.id === p.id });
+    }
+    if (!candidates.length) return null;
+    const others = candidates.filter((c) => !c.own);
+    const own = candidates.filter((c) => c.own);
+    let pool = candidates;
+    if (others.length && own.length) pool = this.rng() < this.opts.otherPanelBias ? others : own;
+    // ne ugyanazt kérje, mint legutóbb, ha van más
+    if (p.lastControlId && pool.length > 1) pool = pool.filter((c) => c.id !== p.lastControlId);
+    const choice = this.pick(pool);
+    const c = this.controlsById.get(choice.id);
+    const cur = this.controlState.get(c.id);
+    let value = null; let text;
+    if (c.type === 'button') { text = c.command; }
+    else if (c.type === 'toggle') { value = !cur; text = value ? c.on : c.off; }
+    else {
+      const opts = c.values.map((_, i) => i).filter((i) => i !== cur);
+      value = this.pick(opts);
+      text = c.command.split('{value}').join(c.values[value]);
+    }
+    const dur = this.cmdDuration(this.level);
+    p.command = { id: crypto.randomBytes(4).toString('hex'), controlId: c.id, value, text, issuedAt: now, expiresAt: now + dur, duration: dur };
+    p.lastControlId = c.id;
+    return p.command;
+  }
+
+  // ---------- akciók ----------
+  /** Egy játékos a saját paneljén működtet egy vezérlőt. */
+  action(playerId, controlId, value, now = Date.now()) {
+    const p = this.players.get(playerId);
+    if (!p || this.state !== 'playing') return { ok: false, error: 'not-playing' };
+    if (!p.panel.includes(controlId)) return { ok: false, error: 'not-your-control' };
+    const c = this.controlsById.get(controlId);
+    let v = null;
+    if (c.type === 'toggle') {
+      if (typeof value !== 'boolean') return { ok: false, error: 'bad-value' };
+      v = value;
+    } else if (c.type === 'dial' || c.type === 'slider') {
+      v = Number(value);
+      if (!Number.isInteger(v) || v < 0 || v >= c.values.length) return { ok: false, error: 'bad-value' };
+    }
+    if (c.type !== 'button') this.controlState.set(controlId, v);
+    p.stats.actions++;
+    // Van-e parancs, ami erre vonatkozik?
+    let matched = null;
+    for (const q of this.connectedPlayers) {
+      const cmd = q.command;
+      if (cmd && cmd.controlId === controlId && (c.type === 'button' || cmd.value === v)) { matched = q; break; }
+    }
+    if (matched) {
+      this.stats.completed++;
+      p.stats.completed++;
+      if (matched.id === p.id) p.stats.ownCompleted++;
+      this.progress++;
+      this.fx(matched.id, 'success');
+      if (matched.id !== p.id) this.fx(p.id, 'good');
+      this.issueCommand(matched, now);
+      if (this.progress >= this.target) this.levelComplete(now);
+    } else {
+      this.stats.wrong++;
+      this.fx(p.id, 'neutral');
+    }
+    this.changed();
+    return { ok: true, matched: !!matched };
+  }
+
+  levelComplete(now) {
+    this.state = 'interlevel';
+    this.health = Math.min(this.opts.startHealth, this.health + this.opts.levelHeal);
+    this.message = this.pick(this.content.texts.levelUp);
+    for (const p of this.players.values()) { p.ready = false; p.command = null; p.event = null; }
+    this.nextEventAt = Infinity;
+    this.log(`${this.level}. szint teljesítve!`, now);
+    for (const p of this.connectedPlayers) this.fx(p.id, 'levelup');
+  }
+
+  ready(playerId, now = Date.now()) {
+    const p = this.players.get(playerId);
+    if (!p || this.state !== 'interlevel') return;
+    p.ready = true;
+    this.checkAllReady(now);
+    this.changed();
+  }
+
+  checkAllReady(now) {
+    const ps = this.connectedPlayers;
+    if (this.state === 'interlevel' && ps.length && ps.every((p) => p.ready)) this.startLevel(this.level + 1, now);
+  }
+
+  forceContinue(now = Date.now()) {
+    if (this.state !== 'interlevel' || !this.connectedPlayers.length) return;
+    this.startLevel(this.level + 1, now);
+  }
+
+  newGame() {
+    // Lecsatlakozott játékosok kikerülnek, a többiek maradnak a lobbiban
+    for (const p of this.playerList) if (!p.connected) this.players.delete(p.id);
+    this.order = this.order.filter((id) => this.players.has(id));
+    this.resetGame();
+    this.changed();
+  }
+
+  damage(amount, now) {
+    this.health = Math.max(0, this.health - amount);
+    if (this.health <= 0 && this.state === 'playing') this.gameOver(now);
+  }
+
+  gameOver(now) {
+    this.state = 'gameover';
+    this.endedAt = now;
+    this.message = this.pick(this.content.texts.gameOver);
+    for (const p of this.players.values()) { p.command = null; p.event = null; }
+    this.nextEventAt = Infinity;
+    this.log('Vége a játéknak!', now);
+    for (const p of this.connectedPlayers) this.fx(p.id, 'gameover');
+  }
+
+  // ---------- események (katasztrófák) ----------
+  availableEventTypes() {
+    const ev = this.content.events || {};
+    return Object.keys(EVENT_DEFS).filter((t) => ev[t]);
+  }
+
+  startEvent(playerId, type, now = Date.now(), duration) {
+    const p = this.players.get(playerId);
+    const def = EVENT_DEFS[type];
+    if (!p || !def || this.state !== 'playing' || !p.connected || p.event) return null;
+    const dur = duration || def.minDur + this.rand(def.maxDur - def.minDur + 1);
+    const info = (this.content.events && this.content.events[type]) || {};
+    const list = info.slogans || info.captions || [];
+    p.event = {
+      id: crypto.randomBytes(4).toString('hex'), type, startedAt: now, endsAt: now + dur, duration: dur,
+      clearable: def.clearable, title: info.title || type, subtitle: info.subtitle || '',
+      texts: this.shuffle(list).slice(0, 8),
+    };
+    this.stats.eventsStarted++;
+    this.fx(p.id, 'event', { type });
+    this.changed();
+    return p.event;
+  }
+
+  maybeSpawnEvents(now) {
+    if (now < this.nextEventAt) return;
+    if (!(this.opts.eventRate > 0)) { this.nextEventAt = Infinity; return; }
+    const types = this.availableEventTypes();
+    const free = this.connectedPlayers.filter((p) => !p.event);
+    const rate = this.opts.eventRate;
+    const gapBase = Math.max(10, 32 - 4 * (this.level - 1)) * 1000;
+    this.nextEventAt = now + (gapBase * (0.7 + 0.6 * this.rng())) / rate;
+    if (!types.length || !free.length) return;
+    const type = this.pick(types);
+    const maxAffected = Math.max(1, Math.ceil(this.connectedPlayers.length / 3));
+    const k = 1 + this.rand(Math.min(maxAffected, free.length));
+    const victims = this.shuffle(free).slice(0, k);
+    for (const p of victims) this.startEvent(p.id, type, now);
+    const title = (this.content.events[type] && this.content.events[type].title) || type;
+    this.log(`${title} – ${victims.map((v) => v.name).join(', ')}`, now);
+  }
+
+  clearEvent(playerId, eventId, now = Date.now()) {
+    const p = this.players.get(playerId);
+    if (!p || !p.event || !p.event.clearable) return false;
+    if (eventId && p.event.id !== eventId) return false;
+    const title = (p.event.title || p.event.type).replace(/[!.]+$/, '');
+    p.event = null;
+    p.stats.cleared++;
+    this.log(`${p.name} elhárította: ${title}`, now);
+    this.stats.eventsCleared++;
+    this.fx(p.id, 'cleared');
+    this.changed();
+    return true;
+  }
+
+  // ---------- idő ----------
+  tick(now = Date.now()) {
+    let dirty = false;
+    // lobbiban régen lecsatlakozott játékosok törlése
+    if (this.state === 'lobby' || this.state === 'gameover') {
+      for (const p of this.playerList) {
+        if (!p.connected && now - p.disconnectedAt > LOBBY_GRACE_MS) {
+          this.players.delete(p.id); this.order = this.order.filter((id) => id !== p.id); dirty = true;
+        }
+      }
+    }
+    if (this.state === 'playing') {
+      for (const p of this.connectedPlayers) {
+        if (this.state !== 'playing') break;
+        if (p.event && now >= p.event.endsAt) {
+          if (p.event.clearable) { this.stats.eventsFailed++; this.fx(p.id, 'fail'); this.damage(this.opts.eventDamage, now); }
+          p.event = null; dirty = true;
+        }
+        if (this.state !== 'playing') break;
+        if (p.command && now >= p.command.expiresAt) {
+          this.stats.failed++;
+          p.stats.failed++;
+          this.fx(p.id, 'fail');
+          this.damage(this.opts.timeoutDamage, now);
+          if (this.state === 'playing') this.issueCommand(p, now);
+          dirty = true;
+        } else if (!p.command) {
+          if (this.issueCommand(p, now)) dirty = true;
+        }
+      }
+      if (this.state === 'playing') {
+        const before = this.stats.eventsStarted;
+        this.maybeSpawnEvents(now);
+        if (this.stats.eventsStarted !== before) dirty = true;
+      }
+    }
+    if (dirty) this.changed();
+  }
+
+  // ---------- nézetek ----------
+  controlView(id) {
+    const c = this.controlsById.get(id);
+    const v = { id: c.id, type: c.type, label: c.label, state: this.controlState.get(id) };
+    if (c.values) v.values = c.values;
+    if (c.type === 'toggle') { v.onLabel = c.onLabel; v.offLabel = c.offLabel; }
+    return v;
+  }
+
+  publicPlayers() {
+    return this.playerList.map((p) => ({
+      id: p.id, name: p.name, connected: p.connected, ready: p.ready,
+      event: p.event ? p.event.type : null, stats: p.stats,
+      hasCommand: !!p.command,
+    }));
+  }
+
+  common(now) {
+    return {
+      state: this.state, level: this.level, progress: this.progress, target: this.target,
+      health: this.health, maxHealth: this.opts.startHealth, message: this.message,
+      now, solo: this.solo, players: this.publicPlayers(), stats: this.stats,
+      duration: this.endedAt && this.startedAt ? this.endedAt - this.startedAt : 0,
+      texts: this.content.texts,
+    };
+  }
+
+  viewFor(playerId, now = Date.now()) {
+    const p = this.players.get(playerId);
+    if (!p) return null;
+    const v = this.common(now);
+    v.me = { id: p.id, name: p.name, ready: p.ready, stats: p.stats };
+    v.panel = this.state === 'playing' ? p.panel.map((id) => this.controlView(id)) : [];
+    v.command = p.command ? { id: p.command.id, text: p.command.text, issuedAt: p.command.issuedAt, expiresAt: p.command.expiresAt, duration: p.command.duration } : null;
+    v.event = p.event ? { ...p.event } : null;
+    return v;
+  }
+
+  hostView(now = Date.now()) {
+    const v = this.common(now);
+    v.feed = this.feed;
+    v.maxPlayers = this.opts.maxPlayers;
+    v.minPlayers = MIN_PLAYERS;
+    return v;
+  }
+}
+
+module.exports = { Game, MAX_PLAYERS, MIN_PLAYERS, EVENT_DEFS, DEFAULT_OPTIONS, cleanName, LOBBY_GRACE_MS };

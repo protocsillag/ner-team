@@ -1,0 +1,17 @@
+{
+  "title": "NER-team",
+  "subtitle": "Rontsd el Magyarországot – csapatban!",
+  "intro": "Kiabáld be a csapatnak a parancsodat, mielőtt lejár az idő! A kezelőszervek a többiek telefonján vannak.",
+  "healthName": "Kétharmad",
+  "levelUp": [
+    "Gratulálunk! A közpénz sikeresen magánpénzzé vált.",
+    "A Kormányinfó szerint minden rendben van. Haladunk tovább!",
+    "Újabb kiemelt beruházás: a fociakadémia kapott egy második stadiont.",
+    "Brüsszel aggódik. Ez jó jel. Következő szint!"
+  ],
+  "gameOver": [
+    "Elfogyott a kétharmad. Itt az ideje egy új nemzeti konzultációnak.",
+    "A rendszer összeomlott. Hivatalos magyarázat: Soros György.",
+    "Vége a dalnak – a Kormányinfó holnap mindent megmagyaráz."
+  ]
+}

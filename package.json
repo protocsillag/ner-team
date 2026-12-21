@@ -1,0 +1,26 @@
+{
+  "name": "ner-team",
+  "version": "1.0.0",
+  "description": "NER-team – szatirikus, kooperatív, kiabálós party játék helyi Wi-Fi hálózatra (2–10 játékos)",
+  "main": "server.js",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "e2e": "node e2e/run-all.js",
+    "screenshots": "node e2e/screenshots.js",
+    "validate-content": "node scripts/validate-content.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

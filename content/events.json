@@ -1,0 +1,17 @@
+{
+  "osszefogas": {
+    "title": "Ellenzéki összefogás!",
+    "subtitle": "Rázd meg a telefont, hogy szétessen!",
+    "slogans": ["Elég volt!", "Közös jelölt!", "Szabad sajtót!", "Mondjon le!", "Elő-választás", "Tüntetés 18h", "Fogjunk össze!", "Független média"]
+  },
+  "eu_eljaras": {
+    "title": "EU jogállamisági eljárás",
+    "subtitle": "Minden mozdulat lelassul…",
+    "captions": ["Forrás felfüggesztve", "Kondicionalitás", "7-es cikk", "Befagyasztva", "OLAF-vizsgálat"]
+  },
+  "tisza": {
+    "title": "Árad a Tisza!",
+    "subtitle": "Vizes a pult – töröld le az ujjaddal!",
+    "captions": ["Vízszint: kritikus", "Homokzsákokat!", "Gátszakadás"]
+  }
+}
