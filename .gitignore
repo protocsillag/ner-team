@@ -6,3 +6,4 @@ Thumbs.db
 .env
 test-results/
 playwright-report/
+e2e-hiba.png

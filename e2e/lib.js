@@ -111,13 +111,104 @@ async function dragPath(page, pts, touch, delay = 0, holdMs = 0) { return touch 
 const SWEEP = 240;
 const dialAngle = (i, n) => (n <= 1 ? 0 : -SWEEP / 2 + (i * SWEEP) / (n - 1));
 
+const MOMENTARY = ['button', 'choice', 'hold', 'swipe', 'tapcount', 'drag', 'sign', 'crank', 'keypad'];
+const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+async function boxOf(page, sel) { const e = await page.$(sel); if (!e) throw new Error('nincs elem: ' + sel); const b = await e.boundingBox(); if (!b) throw new Error('nem látható: ' + sel); return b; }
+async function tapSel(page, sel, touch) {
+  const p = center(await boxOf(page, sel));
+  if (touch) await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y);
+}
+const lerp = (a, b, n) => { const pts = []; for (let k = 0; k <= n; k++) pts.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }); return pts; };
+
+/**
+ * Pillanatnyi vezérlő mozdulata. value: a parancs értéke (index vagy null).
+ * opts.wrong: szándékosan rossz mozdulat (más opció / más darabszám / más kód / rossz irány).
+ * opts.partial: félbehagyott mozdulat (tartás idő előtt elengedve, túl rövid aláírás / tekerés).
+ */
+async function gesture(page, ctrl, value, { touch = false, wrong = false, partial = false } = {}) {
+  const sel = `[data-control-id="${ctrl.id}"]`;
+  const n = ctrl.values ? ctrl.values.length : 0;
+  const idx = ctrl.values ? (wrong ? (value + 1) % n : value) : null;
+  switch (ctrl.type) {
+    case 'button': await tapSel(page, `${sel} .push`, touch); return true;
+    case 'choice':
+      if (ctrl.layout === 'map') {
+        const labs = await page.$$(`${sel} .hu-lab`);
+        const p = center(await labs[idx].boundingBox());
+        if (touch) await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y);
+      } else await tapSel(page, `${sel} .opt[data-i="${idx}"]`, touch);
+      return true;
+    case 'hold': {
+      const p = center(await boxOf(page, `${sel} .hold-btn`));
+      const ms = partial ? (ctrl.ms || 1800) * 0.4 : (ctrl.ms || 1800) + 250;
+      await dragPath(page, [p], touch, 0, ms);
+      return true;
+    }
+    case 'swipe': {
+      const b = await boxOf(page, `${sel} .swipe-pad`);
+      const dirs = ctrl.dirs;
+      let dir = dirs[ctrl.values ? idx : 0];
+      if (wrong && !ctrl.values) dir = { up: 'down', down: 'up', left: 'right', right: 'left' }[dir];
+      const f = partial ? 0.1 : 0.42;
+      const d = { up: [0, -b.height * f], down: [0, b.height * f], left: [-b.width * f, 0], right: [b.width * f, 0] }[dir];
+      const c = center(b);
+      await dragPath(page, lerp(c, { x: c.x + d[0], y: c.y + d[1] }, 6), touch, 15);
+      return true;
+    }
+    case 'tapcount': {
+      const k = Number(ctrl.values[idx]);
+      const p = center(await boxOf(page, `${sel} .tap-btn`));
+      for (let i = 0; i < k; i++) { if (touch) await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y); await sleep(110); }
+      return true;
+    }
+    case 'drag': {
+      const a = center(await boxOf(page, `${sel} .drag-home`));
+      const t = center(await boxOf(page, `${sel} .drop[data-i="${idx}"]`));
+      await dragPath(page, lerp(a, t, 10), touch, 20, 80);
+      return true;
+    }
+    case 'sign': {
+      const b = await boxOf(page, `${sel} .sign-pad`);
+      const pts = [];
+      const passes = partial ? 1 : 3;
+      const x0 = b.x + 10; const x1 = b.x + b.width - 10;
+      const w = partial ? (x1 - x0) * 0.3 : x1 - x0;
+      for (let p = 0; p < passes; p++) {
+        for (let k = 0; k <= 14; k++) {
+          const t = k / 14;
+          const x = p % 2 ? x0 + w * (1 - t) : x0 + w * t;
+          pts.push({ x, y: b.y + b.height * (0.45 + 0.18 * Math.sin(k * 1.3 + p)) });
+        }
+      }
+      await dragPath(page, pts, touch, 8);
+      return true;
+    }
+    case 'crank': {
+      const b = await boxOf(page, `${sel} .crank-wheel`);
+      const c = center(b); const r = b.width * 0.36;
+      const turns = partial ? 0.5 : Number(ctrl.values[idx]);
+      const total = 360 * turns + (partial ? 0 : 20);
+      const pts = [];
+      for (let a = -90; a <= -90 + total; a += 20) pts.push({ x: c.x + r * Math.cos((a * Math.PI) / 180), y: c.y + r * Math.sin((a * Math.PI) / 180) });
+      await dragPath(page, pts, touch, 6);
+      return true;
+    }
+    case 'keypad': {
+      const code = ctrl.values[idx].replace(/[^0-9]/g, '');
+      for (const d of code) { await tapSel(page, `${sel} .kp-key[data-d="${d}"]`, touch); await sleep(60); }
+      return true;
+    }
+    default: return false;
+  }
+}
+
 /** Egy vezérlő működtetése valódi UI-interakcióval. Visszaadja, hogy történt-e mozdulat. */
 async function operate(page, ctrl, value, { touch = false } = {}) {
   const sel = `[data-control-id="${ctrl.id}"]`;
   const card = await page.$(sel);
   if (!card) return false;
+  if (MOMENTARY.includes(ctrl.type)) return gesture(page, ctrl, value, { touch });
   const cur = await card.getAttribute('data-value');
-  if (ctrl.type === 'button') { await page.click(`${sel} .push`, { timeout: 3000 }); return true; }
   if (ctrl.type === 'toggle') {
     if ((value ? '1' : '0') === cur) return false;
     if (touch) { const b = await (await page.$(`${sel} .toggle`)).boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); }
@@ -342,4 +433,4 @@ function createBots(phones, contentDir) {
 
 function ensureDir(d) { fs.mkdirSync(d, { recursive: true }); return d; }
 
-module.exports = { dragPath, ROOT, sleep, log, startServer, launchBrowser, openHost, openPhone, joinPhone, hostView, phoneView, waitFor, assert, operate, tapDial, activeOverlay, topSign, signsLeft, flingSign, flingAll, euStars, tapAt, tapStars, wipe, clearOwnEvent, createBots, ensureDir, dialAngle };
+module.exports = { gesture, MOMENTARY, dragPath, ROOT, sleep, log, startServer, launchBrowser, openHost, openPhone, joinPhone, hostView, phoneView, waitFor, assert, operate, tapDial, activeOverlay, topSign, signsLeft, flingSign, flingAll, euStars, tapAt, tapStars, wipe, clearOwnEvent, createBots, ensureDir, dialAngle };

@@ -2,7 +2,7 @@
 
 **Szatirikus, kooperatív, kiabálós party játék 2–10 főre, ugyanazon a Wi-Fi-hálózaton.**
 
-A játékmenet a „mindenki kiabál, senki sem érti” típusú kooperatív játékokat idézi: mindenki telefonján egy vezérlőpult van gombokkal, kapcsolókkal, tekerőkkel és csúszkákkal, fent pedig egy **parancs** és egy fogyó időzítő. A parancs szinte mindig egy *másik* játékos pultján lévő vezérlőre vonatkozik – ezért be kell kiabálni a csapatnak, hogy „Ki tudja eltemetni a milliárdokat?!”. A sikeres parancsok töltik a **Haladás** sávot, a lejártak fogyasztják a közös **Kétharmad**ot. Ha elfogy, vége.
+A játékmenet a „mindenki kiabál, senki sem érti” típusú kooperatív játékokat idézi: mindenki telefonján egy vezérlőpult van 12-féle kis minijátékkal (megyeválasztó térkép, nyomva tartás, elhúzás, koppintásszámlálás, ráhúzás célra, aláírás, kurbli, kódbillentyűzet, kapcsolók, tekerők, csúszkák…), fent pedig egy **parancs** és egy fogyó időzítő. A parancs szinte mindig egy *másik* játékos pultján lévő vezérlőre vonatkozik – ezért be kell kiabálni a csapatnak, hogy „Ki tudja eltemetni a milliárdokat?!”. A sikeres parancsok töltik a **Haladás** sávot, a lejártak fogyasztják a közös **Kétharmad**ot. Ha elfogy, vége.
 
 A témája a NER: a parancsok közismert hazai közéleti botrányokra utalnak (Hagyd ott Hankot!, Mássz le az ereszen!, Bújtasd el Matolcsyt! …), a katasztrófák pedig:
 
@@ -53,6 +53,12 @@ Nem tud csatlakozni a telefon? Nézd meg lent a [Ha a telefon nem éri el a lapt
 | Belépés | Lobbi | Pult 1 | Pult 2 | Pult 3 |
 |---|---|---|---|---|
 | ![](docs/screenshots/01-phone-join.png) | ![](docs/screenshots/03-phone-lobby.png) | ![](docs/screenshots/04-phone-play-1.png) | ![](docs/screenshots/04-phone-play-2.png) | ![](docs/screenshots/04-phone-play-3.png) |
+
+**Vezérlők – a pultok minijátékai** (Matolcsy-térkép, választócsempék, nyomva tartás, elhúzás, koppintásszám, ráhúzás, aláírás, kurbli, kódbillentyűzet):
+
+| 390 px – A | 390 px – B | 360 px – A | 360 px – B | Mozdulat közben | Tartás + számláló | „Rossz!” |
+|---|---|---|---|---|---|---|
+| ![](docs/screenshots/18-controls-390-a.png) | ![](docs/screenshots/18-controls-390-b.png) | ![](docs/screenshots/18-controls-360-a.png) | ![](docs/screenshots/18-controls-360-b.png) | ![](docs/screenshots/19-controls-in-action-drag-sign-keypad.png) | ![](docs/screenshots/19-controls-in-action-hold-tap.png) | ![](docs/screenshots/20-controls-rossz.png) |
 
 | Összefogás | …lesöprés közben | EU-eljárás | …mérföldkövek közben | Árad a Tisza | …törlés közben |
 |---|---|---|---|---|---|
@@ -120,7 +126,24 @@ $env:HOST_IP="192.168.1.23"; npm start # Windows PowerShell
 
 Minden szöveg a `content/` mappában van, kód módosítása nélkül szerkeszthető:
 
-- **`controls.json`** – a vezérlők. Mezők: `id` (egyedi), `type` (`button` | `toggle` | `dial` | `slider`), `label` (≤22 karakter), `command` (gombnál a parancs; tekerőnél/csúszkánál `{value}` helyőrzővel), `on`/`off` (kapcsoló parancsai), `onLabel`/`offLabel` (kapcsoló feliratai, alapból BE/KI), `values` (tekerő: 3–5, csúszka: 3–6 érték), `source` (forrás URL), `note`.
+- **`controls.json`** – a vezérlők. Közös mezők: `id` (egyedi), `type`, `label` (≤22 karakter, a pult címkéje), `command` (a parancs; értékes típusoknál `{value}` helyőrzővel), `source` (forrás URL), `note` (háttér). **A parancsnak meg kell neveznie a vezérlőt** (a címke valamelyik szavának töve szerepeljen benne), különben a játékosok nem tudják, kinek kiabáljanak. Javasolt: parancs ≤44 karakter behelyettesítés után, érték ≤12 karakter (tekerő/csúszka: ≤16). Ha a toldalék nem illeszkedne, használd a „X: {value}!” formát.
+
+  | `type` | Mit csinál a játékos | Mezők | Példa parancs |
+  |---|---|---|---|
+  | `button` | megnyomja a gombot | `command` | Oltass Szputnyikkal! |
+  | `toggle` | átbillenti a kapcsolót (tartós állapot) | `on`, `off`, `onLabel`/`offLabel` (≤8 kar., alap: BE/KI) | Hirdess veszélyhelyzetet! |
+  | `dial` | a tekerőt a kért állásba forgatja (tartós) | `values` (3–5), `command` | Mondasd le Novákot! |
+  | `slider` | a csúszkát a kért értékre húzza (tartós) | `values` (3–6, lentről felfelé), `command` | Tekerd az adót: 27%! |
+  | `choice` | a kért csempére koppint (2–4 opció, emojival) – vagy `"layout": "map"` esetén **Magyarország-térképen** a kért régióra | `values` (2–4; térképnél pontosan 5: ÉNy, DNy, közép, ÉK, DK), `icons` (opcionális emojik), `layout` | Bújtasd el Matolcsyt Zala megyében! |
+  | `hold` | nyomva tartja, amíg a gyűrű körbeér (közben mozog az ikon; korai elengedésnél újrakezdi) | `ms` (800–3000, alap 1800), `icon` | Ásd el a milliárdokat! |
+  | `swipe` | a jelet a megadott irányba húzza | `dirs` (`up`/`down`/`left`/`right`); egy irány: sima parancs; több irány: `values` (irányonkénti felirat) + `{value}`; `icon` | Költöztesd a CEU-t Bécsbe! (balra = nyugat) |
+  | `tapcount` | pontosan annyiszor koppint, ahányszor kell; 1 mp szünet után számol | `values` (darabszámok 2–6, alap 2–5), `icon` | Írj ki 4 Mészáros-tendert! |
+  | `drag` | a tárgyat a kért célra húzza | `values` (2–3 cél), `icon` (a tárgy), `icons` (célok emojijai) | Add el a cégedet neki: Tiborcz! |
+  | `sign` | ujjal aláírja (elég hosszú, oda-vissza vonal) | `hint` (halvány szöveg a lapon, ≤14 kar.) | Írd alá a státusztörvényt! |
+  | `crank` | a kurblit annyiszor tekeri körbe, ahány kör kell; elengedés után számol | `values` (körök 1–3), `icon` | Hajtsd a felcsúti kisvasutat: 2 kör! |
+  | `keypad` | beüti a kódot az 1–6 billentyűzeten | `values` (azonos hosszú, 2–4 jegyű kódok 1–6 számjegyekkel, pl. `"3-1-4"`) | Titkosítsd a belgrádi vasutat: 3-1-4! |
+
+  A `toggle`, `dial` és `slider` **állapotos**: a parancs sosem a mostani állást kéri. A többi **pillanatnyi**: nincs állása, a mozdulat végén küldi el, mit csinált (melyik opció / irány / hány koppintás / melyik cél / milyen kód), és ha ez egy élő parancsnak megfelel, teljesül. Rossz értéknél a kártyán „Rossz!” felirat villan, de büntetés nincs. A hosszabb mozdulatok több időt kapnak (tartás, aláírás, kurbli, kód: +2 mp; koppintásszám, ráhúzás: +1 mp).
 - **`events.json`** – a három katasztrófa címe, alcíme és táblái/feliratai (`osszefogas.slogans`, `eu_eljaras.captions`, `tisza.captions`).
 - **`texts.json`** – `title`, `subtitle`, `intro`, `healthName` (pl. „Kétharmad”), `levelUp` és `gameOver` üzenetlisták.
 
@@ -136,21 +159,26 @@ Példa:
 
 ```json
 { "id": "afa", "type": "slider", "label": "Áfa", "values": ["5%", "18%", "27%", "45%"],
-  "command": "Tekerd az áfát ennyire: {value}!", "source": "https://telex.hu/..." }
+  "command": "Tekerd az áfát ennyire: {value}!", "source": "https://telex.hu/..." },
+{ "id": "matolcsy", "type": "choice", "layout": "map", "label": "Matolcsy",
+  "values": ["Vas", "Zala", "Pest", "Szabolcs", "Békés"], "command": "Bújtasd el Matolcsyt {value} megyében!" },
+{ "id": "tiborcz", "type": "drag", "label": "Cégeladás", "icon": "🏢",
+  "values": ["Tiborcz", "Mészáros", "Szíjj"], "command": "Add el a cégedet neki: {value}!" },
+{ "id": "milliardok", "type": "hold", "label": "Milliárdok", "icon": "⛏️", "ms": 2000, "command": "Ásd el a milliárdokat!" }
 ```
 
 ## Tesztek
 
 ```bash
 npm test                 # egységtesztek (node:test) – játéklogika, tartalom, hálózat
-npm run e2e              # böngészős végponttól végpontig tesztek (Playwright): 2, 4, 10 játékos
+npm run e2e              # böngészős végponttól végpontig tesztek (Playwright): 2, 4, 10 játékos + mind a 71 vezérlő egyenként
 npm run screenshots      # képernyőképek a docs/screenshots mappába + elrendezés-ellenőrzés
 npm run validate-content # tartalomfájlok ellenőrzése
 ```
 
 Az E2E tesztek a rendszerre telepített Google Chrome-ot használják (`/usr/bin/google-chrome`, vagy a `chrome` csatornát). Ha nincs, előtte: `npx playwright install chromium`.
 
-Az E2E-ben minden telefonon egy „bot” elolvassa a parancsát, megkeresi, melyik telefonon van a vezérlő, és ott **valódi érintéssel/egérrel** működteti (kattintás, tekerő körbehúzása, csúszka húzása), megoldja a katasztrófa-minijátékokat (táblák kihúzása/pöccintése egérrel és CDP-érintéssel, csillagok koppintása sorban – a rossz sorrendet is ellenőrizve –, törlés), ellenőrzi, hogy a megoldatlan katasztrófa lejártakor fogy a Kétharmad, szinteket lép, majd tétlenül hagyja elfogyni a Kétharmadot.
+Az E2E-ben minden telefonon egy „bot” elolvassa a parancsát, megkeresi, melyik telefonon van a vezérlő, és ott **valódi érintéssel/egérrel** működteti (kattintás, tekerő körbehúzása, csúszka húzása, térképre/csempére koppintás, nyomva tartás, elhúzás, N koppintás, ráhúzás, aláírás, kurblizás, kódbeütés), megoldja a katasztrófa-minijátékokat (táblák kihúzása/pöccintése egérrel és CDP-érintéssel, csillagok koppintása sorban – a rossz sorrendet is ellenőrizve –, törlés), ellenőrzi, hogy a megoldatlan katasztrófa lejártakor fogy a Kétharmad, szinteket lép, majd tétlenül hagyja elfogyni a Kétharmadot. Külön teszt (`node e2e/controls.js`) **minden egyes vezérlőt** kipróbál parancs-kiosztással: minden típust érintéssel (CDP touch) és egérrel is, a rossz értéket és a félbehagyott mozdulatot is (nem teljesülhet), és közben ellenőrzi, hogy 390 és 360 px széles telefonon semmi nem lóg ki és nincs levágott szöveg.
 
 ## Felépítés
 
@@ -172,7 +200,7 @@ test/                Egységtesztek           e2e/  Playwright tesztek és képe
 **NER-team** is a satirical, cooperative shouting party game (2–10 players) about Hungarian political scandals, played on phones over the local Wi-Fi with a laptop as the shared screen. All in-game text is Hungarian.
 
 - **Run:** `npm install && npm start` (Node 20+). Open `http://localhost:3000/` on the laptop (host screen with a QR code); players scan the QR code with their phones (same Wi-Fi) and join at `/join`.
-- **Gameplay:** each phone shows a control panel (buttons, toggles, rotary dials, sliders) and a timed command that usually refers to a control on someone else's phone – shout it out! Successes fill the progress bar; timeouts drain the shared health bar ("Kétharmad"). Disasters are touch mini games that block the panel: fling/drag the protest signs off the screen, tap the 12 EU stars ("milestones") in numeric order, wipe away the flood with your finger. Unsolved disasters cost health when they time out. No motion sensors are needed.
+- **Gameplay:** each phone shows a control panel of 12 kinds of tactile mini-controls (buttons, toggles, rotary dials, sliders, option tiles incl. a tappable map of Hungary, press-and-hold, swipe, tap-N-times, drag-onto-target, finger signature, crank, keypad code) and a timed command (often with a specific value: which county, how many, which code) that usually refers to a control on someone else's phone – shout it out! Successes fill the progress bar; timeouts drain the shared health bar ("Kétharmad"). Disasters are touch mini games that block the panel: fling/drag the protest signs off the screen, tap the 12 EU stars ("milestones") in numeric order, wipe away the flood with your finger. Unsolved disasters cost health when they time out. No motion sensors are needed.
 - **Config:** `PORT`, `HOST_IP` (override the LAN IP placed in the QR code), `CONTENT_DIR`. `/?solo=1` on the host allows a 1-player test game.
 - **Firewall:** allow incoming connections for Node.js (Windows: private networks; macOS: Firewall settings).
 - **Content:** edit `content/controls.json`, `events.json`, `texts.json`; check with `npm run validate-content`.

@@ -21,13 +21,16 @@ async function layoutProblems(page, label) {
     check('.screen.active .tape-text', 'címke');
     check('.screen.active .cmd-text', 'parancs');
     check('.screen.active .vals li', 'érték');
+    check('.screen.active .opt-txt', 'opció');
+    check('.screen.active .drop-txt', 'cél');
+    check('.screen.active .sw-lab', 'irány');
     const act = document.querySelector('.screen.active');
     if (act && act.id === 'scr-play') {
       const pr = document.querySelector('#panel').getBoundingClientRect();
       document.querySelectorAll('#panel .card').forEach((c) => {
         const r = c.getBoundingClientRect();
         if (r.bottom > pr.bottom + 1 || r.right > pr.right + 1) out.push('kártya kilóg: ' + c.dataset.controlId);
-        c.querySelectorAll('.knob-zone, .push, .switch, .track-zone, .vals').forEach((k) => {
+        c.querySelectorAll('.knob-zone, .push, .switch, .track-zone, .vals, .choice, .hu-map, .hold-btn, .swipe-pad, .tapc, .dragc, .sign-pad, .crankc, .keyp').forEach((k) => {
           const kr = k.getBoundingClientRect();
           if (kr.bottom > r.bottom + 1 || kr.right > r.right + 1 || kr.left < r.left - 1) out.push(`elem kilóg a kártyából: ${c.dataset.controlId} ${k.className}`);
           if (kr.height < 30 && !k.classList.contains('vals')) out.push(`túl kicsi vezérlő: ${c.dataset.controlId} ${k.className} ${Math.round(kr.height)}px`);
@@ -55,7 +58,7 @@ async function coverAllTypes(host, phones, k) {
   for (let i = 0; i < 40; i++) {
     const types = new Set();
     for (const p of phones.slice(0, k)) (await L.phoneView(p)).panel.forEach((c) => types.add(c.type));
-    if (types.size >= 4) return true;
+    if (types.size >= 8) return true;
     const lvl = (await L.hostView(host)).level;
     await host.evaluate((l) => window.__nerHost.socket.emit('debug:level', { level: l }), lvl);
     await sleep(250);
@@ -102,6 +105,92 @@ async function holdDrag(page, fn) {
   const r = await fn();
   await page.mouse.up();
   return r;
+}
+
+/** Az új vezérlőtípusok bemutatása: kiválasztott pultok 390×844-en és 360×640-en, mozdulat közben is. */
+async function controlShots(browser, errors) {
+  const probs = [];
+  const srv = await L.startServer({ env: { NER_EVENT_RATE: '0', NER_CMD_TIME_SCALE: '20', NER_FIXED_TARGET: '1000' } });
+  try {
+    const host = await L.openHost(browser, srv.base, { errors });
+    const phones = [];
+    const vps = [PHONE, SMALL, PHONE, SMALL];
+    for (let i = 0; i < 4; i++) { const p = await L.openPhone(browser, srv.base, { errors, viewport: vps[i], label: 'ctl' + i }); await L.joinPhone(p, ['Viktor', 'Lőrinc', 'Árpád', 'Katalin'][i]); phones.push(p); }
+    await host.click('#h-start');
+    for (const p of phones) await p.waitForSelector('#scr-play.active');
+    await host.evaluate(() => window.__nerHost.socket.emit('debug:level', { level: 3 }));
+    await sleep(400);
+    const ids = [];
+    for (const p of phones) ids.push((await L.phoneView(p)).me.id);
+    const SETS = {
+      a: ['matolcsy', 'erkely', 'milliardok', 'eresz', 'meszaros_tender', 'tiborcz'],
+      b: ['statusztorveny', 'kisvasut', 'belgradi_vasut', 'ceu', 'kegyelem', 'megafon'],
+      c: ['meccs', 'lady_mrd', 'gruevszki', 'bekemenet', 'vagyonatiras', 'kubatov'],
+      d: ['akkugyar', 'arany_wc', 'hanko', 'kata', 'helikopter', 'rejtekhely'],
+    };
+    const panel = (i, set) => host.evaluate(([pid, c]) => window.__nerHost.socket.emit('debug:panel', { playerId: pid, controlIds: c }), [ids[i], set]);
+    const command = (i, controlId, value) => host.evaluate(([pid, c, v]) => new Promise((r) => window.__nerHost.socket.emit('debug:command', { playerId: pid, controlId: c, value: v }, r)), [ids[i], controlId, value]);
+    // kiosztás: 0 = a (390), 1 = b (360), 2 = c (390), 3 = d (360)
+    for (const [i, key] of [[0, 'a'], [1, 'b'], [2, 'c'], [3, 'd']]) { await panel(i, SETS[key]); await sleep(250); }
+    await command(1, 'matolcsy', 1); await command(0, 'kisvasut', 1); await command(3, 'tiborcz', 0); await command(2, 'hanko', null);
+    await sleep(400);
+    probs.push(...await shot(phones[0], '18-controls-390-a'));
+    probs.push(...await shot(phones[1], '18-controls-360-b'));
+    probs.push(...await shot(phones[2], '18-controls-390-c'));
+    probs.push(...await shot(phones[3], '18-controls-360-d'));
+    // csere: a 360-on, b 390-en
+    await panel(1, SETS.a); await sleep(250); await panel(0, SETS.b); await sleep(250);
+    probs.push(...await shot(phones[1], '18-controls-360-a'));
+    probs.push(...await shot(phones[0], '18-controls-390-b'));
+
+    // mozdulat közben (390, 'b' készlet a 0. telefonon): aláírás félig, kód 2 jegy, tekerés 1 kör, majd ráhúzás közben
+    const p0 = phones[0];
+    const box = async (sel) => (await p0.$(sel)).boundingBox();
+    const sp = await box('[data-control-id="statusztorveny"] .sign-pad');
+    const pts = [];
+    for (let k = 0; k <= 16; k++) pts.push({ x: sp.x + 22 + ((sp.width * 0.5) * k) / 16, y: sp.y + sp.height * (0.55 + 0.12 * Math.sin(k * 1.4)) });
+    await L.dragPath(p0, pts, false, 10);
+    for (const d of ['2', '6']) { const b = await box(`[data-control-id="belgradi_vasut"] .kp-key[data-d="${d}"]`); await L.tapAt(p0, b.x + b.width / 2, b.y + b.height / 2, false); }
+    const dh = await box('[data-control-id="megafon"] .drag-home');
+    const dt = await box('[data-control-id="megafon"] .drop[data-i="0"]');
+    await p0.mouse.move(dh.x + dh.width / 2, dh.y + dh.height / 2);
+    await p0.mouse.down();
+    for (let k = 1; k <= 8; k++) { await p0.mouse.move(dh.x + dh.width / 2 + ((dt.x + dt.width / 2 - dh.x - dh.width / 2) * k) / 10, dh.y + dh.height / 2 + ((dt.y + dt.height / 2 - dh.y - dh.height / 2) * k) / 10); await sleep(20); }
+    probs.push(...await shot(p0, '19-controls-in-action-drag-sign-keypad', false));
+    await p0.mouse.up();
+    // tartás közben + koppintásszámláló (a készlet a 390-en)
+    const pa = phones[2];
+    await panel(2, SETS.a); await sleep(300);
+    const tb = await (await pa.$('[data-control-id="meszaros_tender"] .tap-btn')).boundingBox();
+    for (let k = 0; k < 3; k++) { await pa.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2); await sleep(90); }
+    const hb = await (await pa.$('[data-control-id="milliardok"] .hold-btn')).boundingBox();
+    await pa.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await pa.mouse.down();
+    await sleep(650);
+    await pa.screenshot({ path: path.join(OUT, '19-controls-in-action-hold-tap.png') });
+    log('  📸 docs/screenshots/19-controls-in-action-hold-tap.png');
+    await pa.mouse.up();
+    await sleep(1200);
+    // "Rossz!" visszajelzés: Matolcsyt Zalába kérik, de Pestre koppint
+    await command(1, 'matolcsy', 1);
+    await sleep(300);
+    const labs = await pa.$$('[data-control-id="matolcsy"] .hu-lab');
+    const lb = await labs[2].boundingBox();
+    await pa.mouse.click(lb.x + lb.width / 2, lb.y + lb.height / 2);
+    await sleep(180);
+    await pa.screenshot({ path: path.join(OUT, '20-controls-rossz.png') });
+    log('  📸 docs/screenshots/20-controls-rossz.png');
+    // tekerés közben (360, 'd' készlet: helikopter)
+    const p3 = phones[3];
+    const wb = await (await p3.$('[data-control-id="helikopter"] .crank-wheel')).boundingBox();
+    const c = { x: wb.x + wb.width / 2, y: wb.y + wb.height / 2 }; const r = wb.width * 0.36;
+    await p3.mouse.move(c.x, c.y - r); await p3.mouse.down();
+    for (let a = -90; a <= 330; a += 20) { await p3.mouse.move(c.x + r * Math.cos((a * Math.PI) / 180), c.y + r * Math.sin((a * Math.PI) / 180)); await sleep(10); }
+    await p3.screenshot({ path: path.join(OUT, '19-controls-in-action-crank-360.png') });
+    log('  📸 docs/screenshots/19-controls-in-action-crank-360.png');
+    await p3.mouse.up();
+  } finally { await srv.stop(); }
+  return probs;
 }
 
 async function main() {
@@ -223,6 +312,8 @@ async function main() {
     await host.evaluate(() => window.__nerHost.socket.emit('debug:level', { level: 3 }));
     allProblems.push(...await shot(tab, '14-tablet-play'));
   } finally { await srv.stop(); }
+
+  allProblems.push(...await controlShots(browser, errors));
 
   await browser.close();
   if (errors.length) log('JS-hibák: ' + errors.join(' | '));

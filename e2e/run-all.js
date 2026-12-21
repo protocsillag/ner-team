@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 'use strict';
-// Az összes E2E forgatókönyv egymás után: 2, 4, 10 játékos (+10 játékos 60 vezérlős tartalommal).
+// Az összes E2E forgatókönyv egymás után: 2, 4, 10 játékos (+10 játékos 60 vezérlős, hosszú szövegű tartalommal),
+// majd minden egyes vezérlő végigpróbálása valódi mozdulattal (valódi és hosszú tartalommal).
 const { spawnSync } = require('child_process');
 const path = require('path');
+const LONG = path.join(__dirname, '..', 'test', 'fixtures', 'long');
 const runs = [
-  ['--players', '2'],
-  ['--players', '4'],
-  ['--players', '10'],
-  ['--players', '10', '--content', path.join(__dirname, '..', 'test', 'fixtures', 'long')],
+  ['run.js', '--players', '2'],
+  ['run.js', '--players', '4'],
+  ['run.js', '--players', '10'],
+  ['run.js', '--players', '10', '--content', LONG],
+  ['controls.js'],
+  ['controls.js', '--content', LONG],
 ];
 let failed = 0;
-for (const args of runs) {
-  const r = spawnSync(process.execPath, [path.join(__dirname, 'run.js'), ...args], { stdio: 'inherit' });
+for (const [script, ...args] of runs) {
+  const r = spawnSync(process.execPath, [path.join(__dirname, script), ...args], { stdio: 'inherit' });
   if (r.status !== 0) failed++;
   console.log('');
 }
