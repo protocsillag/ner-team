@@ -89,3 +89,4 @@ body.low-health .bar.health { animation: hpulse 0.7s infinite alternate; }
   .over-row { grid-template-columns: repeat(2, 1fr); }
   .h-brand { display: none; }
 }
+.center-card .note { margin-bottom: 12px; }

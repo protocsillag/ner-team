@@ -1,0 +1,146 @@
+# NER-team
+
+**Szatirikus, kooperatív, kiabálós party játék 2–10 főre, ugyanazon a Wi-Fi-hálózaton.**
+
+A játékmenet a „mindenki kiabál, senki sem érti” típusú kooperatív játékokat idézi: mindenki telefonján egy vezérlőpult van gombokkal, kapcsolókkal, tekerőkkel és csúszkákkal, fent pedig egy **parancs** és egy fogyó időzítő. A parancs szinte mindig egy *másik* játékos pultján lévő vezérlőre vonatkozik – ezért be kell kiabálni a csapatnak, hogy „Ki tudja eltemetni a milliárdokat?!”. A sikeres parancsok töltik a **Haladás** sávot, a lejártak fogyasztják a közös **Kétharmad**ot. Ha elfogy, vége.
+
+A témája a NER: a parancsok közismert hazai közéleti botrányokra utalnak (Hagyd ott Hankot!, Mássz le az ereszen!, Bújtasd el Matolcsyt! …), a katasztrófák pedig:
+
+| Katasztrófa | Mi történik | Mit kell tenni |
+|---|---|---|
+| **Ellenzéki összefogás** | Tüntetőtáblák takarják el a pultot | **Rázd meg** a telefont (vagy kopogtass rá gyorsan ~10-szer) |
+| **EU jogállamisági eljárás** | A pult „befagy”, minden mozdulat 1,5 mp-et késik | Kibírni, amíg lejár |
+| **Árad a Tisza** | Víz borítja a képernyőt | **Töröld le** az ujjaddal (~70%-ig) |
+
+> Ez egy humoros, fikciós paródia. Minden grafika, hang és kód saját; nem kapcsolódik semmilyen kereskedelmi játékhoz.
+
+## Képernyőképek
+
+| Kivetítő – lobbi QR-kóddal | Kivetítő – játék közben |
+|---|---|
+| ![Lobbi](docs/screenshots/02-host-lobby.png) | ![Játék](docs/screenshots/05-host-play.png) |
+
+| Belépés | Lobbi | Pult 1 | Pult 2 | Pult 3 |
+|---|---|---|---|---|
+| ![](docs/screenshots/01-phone-join.png) | ![](docs/screenshots/03-phone-lobby.png) | ![](docs/screenshots/04-phone-play-1.png) | ![](docs/screenshots/04-phone-play-2.png) | ![](docs/screenshots/04-phone-play-3.png) |
+
+| Összefogás | EU-eljárás | Árad a Tisza | Szint kész | Vége |
+|---|---|---|---|---|
+| ![](docs/screenshots/06-event-osszefogas.png) | ![](docs/screenshots/07-event-eu-eljaras.png) | ![](docs/screenshots/08-event-tisza.png) | ![](docs/screenshots/09-phone-levelup.png) | ![](docs/screenshots/11-phone-gameover.png) |
+
+További képek: [docs/screenshots](docs/screenshots) (szintváltás és vége a kivetítőn, 360 px széles telefon hosszú szövegekkel, tablet).
+
+## Követelmények
+
+- **Node.js 20 vagy újabb** (22 ajánlott)
+- Egy laptop/PC, ami ugyanazon a Wi-Fi-n van, mint a telefonok
+- Telefonok modern böngészővel (iOS Safari 16+, Android Chrome)
+- Internet **nem** kell játék közben (minden a laptopról töltődik)
+
+## Indítás
+
+```bash
+npm install
+npm start
+```
+
+A terminál kiírja a címeket és egy QR-kódot:
+
+```
+  Kivetítő (ezen a gépen):   http://localhost:3000/
+  Telefonok (azonos Wi-Fi):  http://192.168.1.23:3000/join
+```
+
+1. A laptopon nyisd meg a **http://localhost:3000/** címet (érdemes kivetítőre/TV-re tenni). Ez a **kivetítő**.
+2. A játékosok a telefonjukkal **beolvassák a QR-kódot** (vagy beírják a `/join` címet), megadják a nevüket.
+3. Ha mindenki bent van (2–10 fő), a kivetítőn **Indítás**.
+4. Szintek között mindenki megnyomja a **Kész** gombot (vagy a kivetítőn „Tovább”).
+
+Ha egy telefon elalszik vagy újratöltődik, ugyanazzal a pulttal visszalép (a böngésző megjegyzi).
+
+### Ha a telefon nem éri el a laptopot
+
+- **Ugyanazon a Wi-Fi-n** legyetek (nem vendéghálózat – ott gyakran tiltott az eszközök közti forgalom).
+- **Windows**: az első indításkor felugró tűzfal-ablakban engedélyezd a Node.js-t **magánhálózaton**. Ha lemaradt: *Windows Defender tűzfal → Alkalmazás engedélyezése → Node.js → Magán ✔*.
+- **macOS**: *Rendszerbeállítások → Hálózat → Tűzfal*: engedélyezd a bejövő kapcsolatokat a `node` számára (vagy kapcsold ki ideiglenesen).
+- Ha a gépnek több hálózati címe van (VPN, Docker, virtuális gép), lehet, hogy rossz címet választott. A terminál kiírja a többi lehetséges címet; így választhatsz:
+
+```bash
+HOST_IP=192.168.1.23 npm start        # macOS / Linux
+set HOST_IP=192.168.1.23 && npm start # Windows cmd
+$env:HOST_IP="192.168.1.23"; npm start # Windows PowerShell
+```
+
+### Környezeti változók
+
+| Változó | Alapérték | Leírás |
+|---|---|---|
+| `PORT` | `3000` | A szerver portja |
+| `HOST_IP` | automatikus | A QR-kódba kerülő LAN-cím |
+| `CONTENT_DIR` | `./content` | Tartalommappa |
+| `NER_DEBUG` | – | `1` esetén teszt-parancsok engedélyezése (csak teszteléshez) |
+
+**Solo/teszt mód:** a kivetítőt a `http://localhost:3000/?solo=1` címen megnyitva 1 játékossal is indítható.
+
+## A tartalom szerkesztése
+
+Minden szöveg a `content/` mappában van, kód módosítása nélkül szerkeszthető:
+
+- **`controls.json`** – a vezérlők. Mezők: `id` (egyedi), `type` (`button` | `toggle` | `dial` | `slider`), `label` (≤22 karakter), `command` (gombnál a parancs; tekerőnél/csúszkánál `{value}` helyőrzővel), `on`/`off` (kapcsoló parancsai), `onLabel`/`offLabel` (kapcsoló feliratai, alapból BE/KI), `values` (tekerő: 3–5, csúszka: 3–6 érték), `source` (forrás URL), `note`.
+- **`events.json`** – a három katasztrófa címe, alcíme és táblái/feliratai (`osszefogas.slogans`, `eu_eljaras.captions`, `tisza.captions`).
+- **`texts.json`** – `title`, `subtitle`, `intro`, `healthName` (pl. „Kétharmad”), `levelUp` és `gameOver` üzenetlisták.
+
+Szerkesztés után ellenőrizd:
+
+```bash
+npm run validate-content
+```
+
+Ez jelzi a túl hosszú szövegeket, ismétlődő azonosítókat/címkéket/parancsokat, és hogy van-e elég vezérlő. 10 játékos × 6 vezérlőhöz **60 vezérlő** kell; kevesebb esetén a játék kisebb pultokat oszt ki.
+
+Példa:
+
+```json
+{ "id": "afa", "type": "slider", "label": "Áfa", "values": ["5%", "18%", "27%", "45%"],
+  "command": "Tekerd az áfát ennyire: {value}!", "source": "https://telex.hu/..." }
+```
+
+## Tesztek
+
+```bash
+npm test                 # egységtesztek (node:test) – játéklogika, tartalom, hálózat
+npm run e2e              # böngészős végponttól végpontig tesztek (Playwright): 2, 4, 10 játékos
+npm run screenshots      # képernyőképek a docs/screenshots mappába + elrendezés-ellenőrzés
+npm run validate-content # tartalomfájlok ellenőrzése
+```
+
+Az E2E tesztek a rendszerre telepített Google Chrome-ot használják (`/usr/bin/google-chrome`, vagy a `chrome` csatornát). Ha nincs, előtte: `npx playwright install chromium`.
+
+Az E2E-ben minden telefonon egy „bot” elolvassa a parancsát, megkeresi, melyik telefonon van a vezérlő, és ott **valódi érintéssel/egérrel** működteti (kattintás, tekerő körbehúzása, csúszka húzása), kiállja a katasztrófákat (rázás szimulálása, koppintás, törlés), szinteket lép, majd tétlenül hagyja elfogyni a Kétharmadot.
+
+## Felépítés
+
+```
+server.js            Express + socket.io szerver, QR-kód, LAN-cím
+src/game.js          Szerveroldali játéklogika (tiszta, tesztelhető)
+src/content.js       Tartalom betöltése, normalizálása, ellenőrzése
+src/net.js           A legjobb LAN IPv4 cím kiválasztása
+public/host.html     Kivetítő nézet          public/js/host.js
+public/phone.html    Telefonos nézet          public/js/phone.js, controls.js, disasters.js, sound.js
+content/             Szerkeszthető tartalom (JSON)
+test/                Egységtesztek           e2e/  Playwright tesztek és képernyőkép-szkript
+```
+
+---
+
+## English
+
+**NER-team** is a satirical, cooperative shouting party game (2–10 players) about Hungarian political scandals, played on phones over the local Wi-Fi with a laptop as the shared screen. All in-game text is Hungarian.
+
+- **Run:** `npm install && npm start` (Node 20+). Open `http://localhost:3000/` on the laptop (host screen with a QR code); players scan the QR code with their phones (same Wi-Fi) and join at `/join`.
+- **Gameplay:** each phone shows a control panel (buttons, toggles, rotary dials, sliders) and a timed command that usually refers to a control on someone else's phone – shout it out! Successes fill the progress bar; timeouts drain the shared health bar ("Kétharmad"). Disasters: shake the phone (or tap ~10×) to clear protest signs, wait out the slowed-down "EU procedure", wipe away the flood with your finger.
+- **Config:** `PORT`, `HOST_IP` (override the LAN IP placed in the QR code), `CONTENT_DIR`. `/?solo=1` on the host allows a 1-player test game.
+- **Firewall:** allow incoming connections for Node.js (Windows: private networks; macOS: Firewall settings).
+- **Content:** edit `content/controls.json`, `events.json`, `texts.json`; check with `npm run validate-content`.
+- **Tests:** `npm test` (unit), `npm run e2e` (Playwright, 2/4/10 players with bots using real UI gestures), `npm run screenshots`.
+- **Offline:** no CDNs or external fonts; the socket.io client is served by the server and the QR code is generated server-side.

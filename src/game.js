@@ -12,8 +12,8 @@ const LOBBY_GRACE_MS = 45000; // ennyi ideig tartjuk a lecsatlakozott játékost
 const DEFAULT_OPTIONS = {
   maxPlayers: MAX_PLAYERS,
   // Szint célja: (base + perPlayer * n) * (1 + levelGrowth * (szint-1)), * targetScale
-  targetBase: 10,
-  targetPerPlayer: 5,
+  targetBase: 12,
+  targetPerPlayer: 7,
   levelGrowth: 0.1,
   targetScale: 1,
   fixedTarget: 0, // >0 esetén minden szint célja ennyi (teszteléshez)
@@ -161,6 +161,7 @@ class Game extends EventEmitter {
         if (q.command && this.owner.get(q.command.controlId) === p.id) this.issueCommand(q, now);
       }
     }
+    if (connected && this.state === 'playing' && !p.panel.length) this.assignLatePanel(p);
     if (connected && this.state === 'playing' && !p.command) this.issueCommand(p, now);
     if (this.state === 'interlevel') this.checkAllReady(now);
     this.changed();
@@ -241,6 +242,18 @@ class Game extends EventEmitter {
         else if (c.type === 'dial' || c.type === 'slider') this.controlState.set(id, this.rand(c.values.length));
         else this.controlState.set(id, null);
       }
+    }
+  }
+
+  /** Szint közben visszatérő játékos, akinek nincs pultja: szabad vezérlőket kap. */
+  assignLatePanel(p) {
+    const size = this.panelSizeFor(this.level, this.connectedPlayers.length);
+    const free = this.shuffle(this.content.controls.filter((c) => !this.owner.has(c.id)));
+    p.panel = free.slice(0, size).map((c) => c.id);
+    for (const id of p.panel) {
+      this.owner.set(id, p.id);
+      const c = this.controlsById.get(id);
+      this.controlState.set(id, c.type === 'toggle' ? this.rng() < 0.5 : c.values ? this.rand(c.values.length) : null);
     }
   }
 

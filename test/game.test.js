@@ -189,8 +189,8 @@ test('siker: haladás nő, új parancs jön; szint teljesítése → interlevel 
 
 test('szintcél a játékosszámmal és szinttel nő', () => {
   const g = new Game({ content: long });
-  assert.equal(g.targetFor(1, 2), 20);
-  assert.equal(g.targetFor(1, 10), 60);
+  assert.equal(g.targetFor(1, 2), 26);
+  assert.equal(g.targetFor(1, 10), 82);
   assert.ok(g.targetFor(3, 4) > g.targetFor(1, 4));
   assert.equal(g.cmdDuration(1), 12000);
   assert.equal(g.cmdDuration(10), 7000);
@@ -295,4 +295,20 @@ test('kilépés a lobbiban törli a játékost, játék közben csak lecsatlakoz
   g.leave(ps[1].id, 5);
   assert.equal(g.playerList.length, 2);
   assert.equal(ps[1].connected, false);
+});
+
+test('szintváltáskor lecsatlakozott, majd visszatérő játékos szabad vezérlőket kap', () => {
+  const { g, ps } = mkGame(3, { options: { fixedTarget: 2 } });
+  g.start(0);
+  solve(g, ps[0], 1); solve(g, ps[1], 2);
+  assert.equal(g.state, 'interlevel');
+  g.setConnected(ps[2].id, false, 3);
+  g.ready(ps[0].id, 4); g.ready(ps[1].id, 4);
+  assert.equal(g.state, 'playing');
+  assert.equal(ps[2].panel.length, 0);
+  g.join('', ps[2].token, 5);
+  assert.equal(ps[2].panel.length, 5);
+  const all = ps.flatMap((p) => p.panel);
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(ps[2].command);
 });
