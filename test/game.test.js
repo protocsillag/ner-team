@@ -1,0 +1,298 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { Game, MAX_PLAYERS, cleanName, LOBBY_GRACE_MS } = require('../src/game');
+const { loadContent } = require('../src/content');
+
+const seed = loadContent(path.join(__dirname, '..', 'content'));
+const long = loadContent(path.join(__dirname, 'fixtures', 'long'));
+
+// determinisztikus véletlen
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+function mkGame(n, { content = long, options = {}, seedN = 1 } = {}) {
+  const g = new Game({ content, rng: mulberry(seedN), options: { eventRate: 0, ...options } });
+  const ps = [];
+  for (let i = 0; i < n; i++) ps.push(g.join('Játékos' + i, null, 0).player);
+  return { g, ps };
+}
+
+/** Teljesíti az adott játékos parancsát a megfelelő játékos nevében. */
+function solve(g, p, now) {
+  const cmd = p.command;
+  const ownerId = g.owner.get(cmd.controlId);
+  return g.action(ownerId, cmd.controlId, cmd.value, now);
+}
+
+test('névtisztítás', () => {
+  assert.equal(cleanName('  <b>Fecó</b>  '), 'bFecó/b');
+  assert.equal(cleanName('Árvíztűrő tükörfúrógép123'), 'Árvíztűrő tükörf');
+  assert.equal(cleanName(''), '');
+});
+
+test('csatlakozás: max 10 játékos, a 11. magyar hibaüzenetet kap', () => {
+  const { g } = mkGame(MAX_PLAYERS);
+  assert.equal(g.playerList.length, 10);
+  const r = g.join('Tizenegyedik', null, 0);
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'full');
+  assert.match(r.error, /Megtelt/);
+});
+
+test('azonos nevek megkülönböztetése, üres név elutasítva', () => {
+  const g = new Game({ content: seed });
+  assert.equal(g.join('Viktor').player.name, 'Viktor');
+  assert.equal(g.join('viktor').player.name, 'viktor 2');
+  assert.equal(g.join('   ').ok, false);
+});
+
+test('indítás: legalább 2 játékos kell, solo módban 1 is elég', () => {
+  const { g } = mkGame(1);
+  assert.equal(g.start(0).ok, false);
+  assert.equal(g.start(0, { solo: true }).ok, true);
+  assert.equal(g.state, 'playing');
+  assert.equal(g.level, 1);
+});
+
+test('játék közben nem lehet új játékos, de a token alapú visszalépés működik', () => {
+  const { g, ps } = mkGame(3);
+  g.start(0);
+  assert.equal(g.join('Késő', null, 1).code, 'running');
+  const panelBefore = ps[1].panel.slice();
+  g.setConnected(ps[1].id, false, 100);
+  assert.equal(ps[1].connected, false);
+  assert.equal(ps[1].command, null);
+  // senki parancsa nem célozhat lecsatlakozott játékos vezérlőjét
+  for (const p of g.connectedPlayers) assert.notEqual(g.owner.get(p.command.controlId), ps[1].id);
+  const r = g.join('', ps[1].token, 200);
+  assert.equal(r.ok, true);
+  assert.equal(r.reconnected, true);
+  assert.equal(r.player.id, ps[1].id);
+  assert.deepEqual(r.player.panel, panelBefore);
+  assert.ok(r.player.command, 'visszalépés után új parancsot kap');
+});
+
+test('lobbiban lecsatlakozott játékos a türelmi idő után törlődik', () => {
+  const { g, ps } = mkGame(2);
+  g.setConnected(ps[0].id, false, 1000);
+  g.tick(1000 + LOBBY_GRACE_MS - 1);
+  assert.equal(g.playerList.length, 2);
+  g.tick(1000 + LOBBY_GRACE_MS + 1);
+  assert.equal(g.playerList.length, 1);
+});
+
+test('egyedi vezérlőkiosztás, panelméret szintenként nő (4 → 5 → 6)', () => {
+  for (const n of [2, 4, 7, 10]) {
+    const { g, ps } = mkGame(n);
+    g.start(0);
+    const all = ps.flatMap((p) => p.panel);
+    assert.equal(new Set(all).size, all.length, 'minden vezérlő legfeljebb egyszer szerepel');
+    assert.ok(ps.every((p) => p.panel.length === 4));
+    for (const lvl of [2, 3, 4]) {
+      g.levelComplete(0); g.forceContinue(0);
+      assert.equal(g.level, lvl);
+      const all2 = ps.flatMap((p) => p.panel);
+      assert.equal(new Set(all2).size, all2.length);
+      assert.ok(ps.every((p) => p.panel.length === Math.min(6, 3 + lvl)), `szint ${lvl}`);
+    }
+  }
+});
+
+test('kevés vezérlőnél kisebb panelek (graceful degradation)', () => {
+  const { g, ps } = mkGame(10, { content: seed });
+  assert.equal(g.start(0).ok, true);
+  const per = Math.floor(seed.controls.length / 10);
+  assert.ok(ps.every((p) => p.panel.length === Math.min(4, per)));
+  const tiny = { ...seed, controls: seed.controls.slice(0, 3) };
+  const g2 = new Game({ content: tiny, options: { eventRate: 0 } });
+  for (let i = 0; i < 4; i++) g2.join('X' + i);
+  assert.equal(g2.start(0).ok, false, '4 játékos, 3 vezérlő: nem indulhat');
+});
+
+test('a parancs soha nem kéri a már beállított állapotot, és nincs két parancs ugyanarra a vezérlőre', () => {
+  for (let s = 1; s <= 30; s++) {
+    const { g, ps } = mkGame(2 + (s % 9), { seedN: s });
+    g.start(0);
+    let now = 0;
+    for (let k = 0; k < 150 && g.state === 'playing'; k++) {
+      const targets = new Set();
+      for (const p of g.connectedPlayers) {
+        const cmd = p.command;
+        assert.ok(cmd, 'mindenkinek van parancsa');
+        assert.ok(!targets.has(cmd.controlId), 'egyedi célvezérlő');
+        targets.add(cmd.controlId);
+        const c = g.controlsById.get(cmd.controlId);
+        if (c.type !== 'button') assert.notEqual(g.controlState.get(c.id), cmd.value, 'nem a jelenlegi állapotot kéri');
+        assert.ok(g.owner.has(cmd.controlId), 'kiosztott vezérlőre vonatkozik');
+      }
+      // véletlenszerű "rossz" mozdulatok + egy helyes
+      const p = ps[k % ps.length];
+      const id = p.panel[k % p.panel.length];
+      const c = g.controlsById.get(id);
+      const v = c.type === 'toggle' ? !g.controlState.get(id) : c.values ? (g.controlState.get(id) + 1) % c.values.length : null;
+      g.action(p.id, id, v, now);
+      if (g.state !== 'playing') break;
+      const q = ps[(k * 7) % ps.length];
+      if (q.command) solve(g, q, now);
+      now += 50;
+      if (g.state === 'interlevel') { g.forceContinue(now); }
+    }
+  }
+});
+
+test('a parancsok többnyire más játékos paneljére vonatkoznak', () => {
+  const { g, ps } = mkGame(4, { seedN: 5 });
+  g.start(0);
+  let other = 0; let total = 0;
+  for (let k = 0; k < 400; k++) {
+    for (const p of ps) {
+      if (g.state !== 'playing') { g.forceContinue(0); }
+      if (!p.command) continue;
+      total++; if (g.owner.get(p.command.controlId) !== p.id) other++;
+      solve(g, p, 0);
+    }
+  }
+  assert.ok(other / total > 0.6, `más paneljére: ${other}/${total}`);
+  assert.ok(other < total, 'néha a sajátra is');
+});
+
+test('csak a saját panelen lévő vezérlőt lehet működtetni, hibás érték elutasítva', () => {
+  const { g, ps } = mkGame(2);
+  g.start(0);
+  const foreign = ps[1].panel[0];
+  assert.equal(g.action(ps[0].id, foreign, null, 0).ok, false);
+  const dial = ps.flatMap((p) => p.panel.map((id) => ({ p, c: g.controlsById.get(id) }))).find((x) => x.c.type === 'dial' || x.c.type === 'slider');
+  if (dial) {
+    assert.equal(g.action(dial.p.id, dial.c.id, 99, 0).ok, false);
+    assert.equal(g.action(dial.p.id, dial.c.id, 'abc', 0).ok, false);
+  }
+});
+
+test('siker: haladás nő, új parancs jön; szint teljesítése → interlevel → Kész → következő szint', () => {
+  const { g, ps } = mkGame(3, { options: { fixedTarget: 5 } });
+  g.start(0);
+  const before = ps[0].command.id;
+  solve(g, ps[0], 10);
+  assert.equal(g.progress, 1);
+  assert.notEqual(ps[0].command.id, before);
+  for (let i = 0; i < 4; i++) solve(g, ps[i % 3], 20);
+  assert.equal(g.state, 'interlevel');
+  assert.ok(g.message.length > 0);
+  g.ready(ps[0].id, 30); g.ready(ps[1].id, 30);
+  assert.equal(g.state, 'interlevel');
+  g.setConnected(ps[2].id, false, 31); // a lecsatlakozott játékosra nem várunk
+  assert.equal(g.state, 'playing');
+  assert.equal(g.level, 2);
+  assert.equal(ps[0].panel.length, 5);
+});
+
+test('szintcél a játékosszámmal és szinttel nő', () => {
+  const g = new Game({ content: long });
+  assert.equal(g.targetFor(1, 2), 20);
+  assert.equal(g.targetFor(1, 10), 60);
+  assert.ok(g.targetFor(3, 4) > g.targetFor(1, 4));
+  assert.equal(g.cmdDuration(1), 12000);
+  assert.equal(g.cmdDuration(10), 7000);
+});
+
+test('időtúllépés: életerő csökken, új parancs; 0-nál játék vége; új játék → lobbi', () => {
+  const { g, ps } = mkGame(2, { options: { timeoutDamage: 30 } });
+  g.start(0);
+  const exp = ps[0].command.expiresAt;
+  g.tick(exp - 1);
+  assert.equal(g.health, 100);
+  g.tick(exp);
+  assert.equal(g.health, 40, 'két játékos parancsa egyszerre jár le');
+  assert.equal(g.stats.failed, 2);
+  assert.ok(ps[0].command && ps[0].command.expiresAt > exp);
+  g.tick(ps[0].command.expiresAt);
+  assert.equal(g.health, 0);
+  assert.equal(g.state, 'gameover');
+  assert.ok(g.message.length > 0);
+  assert.equal(ps[0].command, null);
+  const hv = g.hostView(1);
+  assert.equal(hv.state, 'gameover');
+  g.newGame();
+  assert.equal(g.state, 'lobby');
+  assert.equal(g.playerList.length, 2);
+  assert.equal(g.health, 100);
+});
+
+test('események életciklusa: indul, takarítható, EU nem takarítható, lejárat → sebzés', () => {
+  const { g, ps } = mkGame(3, { options: { eventDamage: 5 } });
+  g.start(0);
+  const e1 = g.startEvent(ps[0].id, 'osszefogas', 0);
+  assert.ok(e1 && e1.clearable && e1.texts.length > 0);
+  assert.equal(g.startEvent(ps[0].id, 'tisza', 0), null, 'egyszerre egy esemény/telefon');
+  assert.equal(g.clearEvent(ps[0].id, 'rossz-id', 1), false);
+  assert.equal(g.clearEvent(ps[0].id, e1.id, 1), true);
+  assert.equal(ps[0].event, null);
+  assert.equal(g.stats.eventsCleared, 1);
+
+  const eu = g.startEvent(ps[1].id, 'eu_eljaras', 0);
+  assert.equal(eu.clearable, false);
+  assert.equal(g.clearEvent(ps[1].id, eu.id, 1), false);
+  assert.ok(eu.duration >= 8000 && eu.duration <= 12000);
+
+  const t = g.startEvent(ps[2].id, 'tisza', 0, 5000);
+  const hp = g.health;
+  // a parancsok ne járjanak le közben
+  for (const p of ps) p.command.expiresAt = 1e9;
+  g.tick(4999);
+  assert.ok(ps[2].event);
+  g.tick(5000);
+  assert.equal(ps[2].event, null);
+  assert.equal(g.health, hp - 5, 'el nem takarított árvíz sebez');
+  g.tick(eu.endsAt);
+  assert.equal(ps[1].event, null, 'EU-eljárás lejár');
+  assert.equal(g.health, hp - 5, 'EU-eljárás lejárta nem sebez');
+  assert.equal(g.startEvent('nincs', 'tisza', 0), null);
+  assert.equal(g.startEvent(ps[0].id, 'ismeretlen', 0), null);
+});
+
+test('véletlen események: magasabb szinten gyakoribbak, a játékosok egy részét érintik', () => {
+  const { g } = mkGame(9, { options: { eventRate: 1, fixedTarget: 1000 } });
+  g.start(0);
+  let now = 0; let maxAffected = 0;
+  for (; now < 120000; now += 200) {
+    for (const p of g.connectedPlayers) if (p.command) p.command.expiresAt = now + 1e6;
+    g.tick(now);
+    maxAffected = Math.max(maxAffected, g.connectedPlayers.filter((p) => p.event).length);
+  }
+  const lvl1 = g.stats.eventsStarted;
+  assert.ok(lvl1 >= 2, `események az 1. szinten: ${lvl1}`);
+  assert.ok(maxAffected >= 1 && maxAffected < 9, `érintett: ${maxAffected}`);
+  const { g: g5 } = mkGame(9, { options: { eventRate: 1, fixedTarget: 1000 } });
+  g5.start(0);
+  for (let l = 2; l <= 6; l++) { g5.levelComplete(0); g5.forceContinue(0); }
+  for (let t = 0; t < 120000; t += 200) {
+    for (const p of g5.connectedPlayers) { if (p.command) p.command.expiresAt = t + 1e6; if (p.event && p.event.clearable) g5.clearEvent(p.id, null, t); }
+    g5.tick(t);
+  }
+  assert.ok(g5.stats.eventsStarted > lvl1, `6. szint: ${g5.stats.eventsStarted} > ${lvl1}`);
+});
+
+test('nézetek: a játékos csak a saját panelét és parancsát látja', () => {
+  const { g, ps } = mkGame(2);
+  g.start(0);
+  const v = g.viewFor(ps[0].id, 5);
+  assert.equal(v.state, 'playing');
+  assert.equal(v.panel.length, 4);
+  assert.deepEqual(v.panel.map((c) => c.id), ps[0].panel);
+  assert.ok(v.command.text.length > 0);
+  assert.equal(v.command.controlId, undefined, 'a cél vezérlő azonosítója nem szivárog ki');
+  assert.equal(v.players.length, 2);
+  assert.equal(v.players[0].token, undefined, 'token nem szivárog ki');
+  assert.equal(g.viewFor('nincs'), null);
+});
+
+test('kilépés a lobbiban törli a játékost, játék közben csak lecsatlakoztat', () => {
+  const { g, ps } = mkGame(3);
+  g.leave(ps[2].id);
+  assert.equal(g.playerList.length, 2);
+  g.start(0);
+  g.leave(ps[1].id, 5);
+  assert.equal(g.playerList.length, 2);
+  assert.equal(ps[1].connected, false);
+});

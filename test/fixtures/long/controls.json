@@ -1,0 +1,617 @@
+[
+ {
+  "id": "c0",
+  "type": "button",
+  "label": "Kormányzati végrehaj 0",
+  "command": "Hajtsd végre a(z) 0. kiemelt beruházást mos!"
+ },
+ {
+  "id": "c1",
+  "type": "toggle",
+  "label": "Rezsicsökkentési vég 1",
+  "on": "Kapcsold be a(z) 1. közpénzszivattyút most !",
+  "off": "Kapcsold ki a(z) 1. közpénzszivattyút most !",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c2",
+  "type": "dial",
+  "label": "Közbeszerzési végreh 2",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin",
+   "Megafon"
+  ],
+  "command": "Állítsd a(z) 2. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c3",
+  "type": "slider",
+  "label": "Stadionépítési végre 3",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 3. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c4",
+  "type": "button",
+  "label": "Alapítványi végrehaj 4",
+  "command": "Hajtsd végre a(z) 4. kiemelt beruházást mos!"
+ },
+ {
+  "id": "c5",
+  "type": "toggle",
+  "label": "Propaganda végrehajt 5",
+  "on": "Kapcsold be a(z) 5. közpénzszivattyút most !",
+  "off": "Kapcsold ki a(z) 5. közpénzszivattyút most !",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c6",
+  "type": "dial",
+  "label": "Konzultációs végreha 6",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány"
+  ],
+  "command": "Állítsd a(z) 6. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c7",
+  "type": "slider",
+  "label": "Kastélyvásárlási vég 7",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 7. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c8",
+  "type": "button",
+  "label": "Kegyelmi végrehajtás 8",
+  "command": "Hajtsd végre a(z) 8. kiemelt beruházást mos!"
+ },
+ {
+  "id": "c9",
+  "type": "toggle",
+  "label": "Médiaholding végreha 9",
+  "on": "Kapcsold be a(z) 9. közpénzszivattyút most !",
+  "off": "Kapcsold ki a(z) 9. közpénzszivattyút most !",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c10",
+  "type": "dial",
+  "label": "Kormányzati végreha 10",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin"
+  ],
+  "command": "Állítsd a(z) 10. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c11",
+  "type": "slider",
+  "label": "Rezsicsökkentési vé 11",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 11. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c12",
+  "type": "button",
+  "label": "Közbeszerzési végre 12",
+  "command": "Hajtsd végre a(z) 12. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c13",
+  "type": "toggle",
+  "label": "Stadionépítési végr 13",
+  "on": "Kapcsold be a(z) 13. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 13. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c14",
+  "type": "dial",
+  "label": "Alapítványi végreha 14",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin",
+   "Megafon"
+  ],
+  "command": "Állítsd a(z) 14. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c15",
+  "type": "slider",
+  "label": "Propaganda végrehaj 15",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 15. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c16",
+  "type": "button",
+  "label": "Konzultációs végreh 16",
+  "command": "Hajtsd végre a(z) 16. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c17",
+  "type": "toggle",
+  "label": "Kastélyvásárlási vé 17",
+  "on": "Kapcsold be a(z) 17. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 17. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c18",
+  "type": "dial",
+  "label": "Kegyelmi végrehajtá 18",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány"
+  ],
+  "command": "Állítsd a(z) 18. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c19",
+  "type": "slider",
+  "label": "Médiaholding végreh 19",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 19. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c20",
+  "type": "button",
+  "label": "Kormányzati végreha 20",
+  "command": "Hajtsd végre a(z) 20. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c21",
+  "type": "toggle",
+  "label": "Rezsicsökkentési vé 21",
+  "on": "Kapcsold be a(z) 21. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 21. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c22",
+  "type": "dial",
+  "label": "Közbeszerzési végre 22",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin"
+  ],
+  "command": "Állítsd a(z) 22. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c23",
+  "type": "slider",
+  "label": "Stadionépítési végr 23",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 23. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c24",
+  "type": "button",
+  "label": "Alapítványi végreha 24",
+  "command": "Hajtsd végre a(z) 24. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c25",
+  "type": "toggle",
+  "label": "Propaganda végrehaj 25",
+  "on": "Kapcsold be a(z) 25. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 25. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c26",
+  "type": "dial",
+  "label": "Konzultációs végreh 26",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin",
+   "Megafon"
+  ],
+  "command": "Állítsd a(z) 26. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c27",
+  "type": "slider",
+  "label": "Kastélyvásárlási vé 27",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 27. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c28",
+  "type": "button",
+  "label": "Kegyelmi végrehajtá 28",
+  "command": "Hajtsd végre a(z) 28. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c29",
+  "type": "toggle",
+  "label": "Médiaholding végreh 29",
+  "on": "Kapcsold be a(z) 29. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 29. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c30",
+  "type": "dial",
+  "label": "Kormányzati végreha 30",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány"
+  ],
+  "command": "Állítsd a(z) 30. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c31",
+  "type": "slider",
+  "label": "Rezsicsökkentési vé 31",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 31. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c32",
+  "type": "button",
+  "label": "Közbeszerzési végre 32",
+  "command": "Hajtsd végre a(z) 32. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c33",
+  "type": "toggle",
+  "label": "Stadionépítési végr 33",
+  "on": "Kapcsold be a(z) 33. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 33. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c34",
+  "type": "dial",
+  "label": "Alapítványi végreha 34",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin"
+  ],
+  "command": "Állítsd a(z) 34. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c35",
+  "type": "slider",
+  "label": "Propaganda végrehaj 35",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 35. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c36",
+  "type": "button",
+  "label": "Konzultációs végreh 36",
+  "command": "Hajtsd végre a(z) 36. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c37",
+  "type": "toggle",
+  "label": "Kastélyvásárlási vé 37",
+  "on": "Kapcsold be a(z) 37. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 37. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c38",
+  "type": "dial",
+  "label": "Kegyelmi végrehajtá 38",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin",
+   "Megafon"
+  ],
+  "command": "Állítsd a(z) 38. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c39",
+  "type": "slider",
+  "label": "Médiaholding végreh 39",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 39. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c40",
+  "type": "button",
+  "label": "Kormányzati végreha 40",
+  "command": "Hajtsd végre a(z) 40. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c41",
+  "type": "toggle",
+  "label": "Rezsicsökkentési vé 41",
+  "on": "Kapcsold be a(z) 41. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 41. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c42",
+  "type": "dial",
+  "label": "Közbeszerzési végre 42",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány"
+  ],
+  "command": "Állítsd a(z) 42. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c43",
+  "type": "slider",
+  "label": "Stadionépítési végr 43",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 43. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c44",
+  "type": "button",
+  "label": "Alapítványi végreha 44",
+  "command": "Hajtsd végre a(z) 44. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c45",
+  "type": "toggle",
+  "label": "Propaganda végrehaj 45",
+  "on": "Kapcsold be a(z) 45. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 45. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c46",
+  "type": "dial",
+  "label": "Konzultációs végreh 46",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin"
+  ],
+  "command": "Állítsd a(z) 46. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c47",
+  "type": "slider",
+  "label": "Kastélyvásárlási vé 47",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 47. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c48",
+  "type": "button",
+  "label": "Kegyelmi végrehajtá 48",
+  "command": "Hajtsd végre a(z) 48. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c49",
+  "type": "toggle",
+  "label": "Médiaholding végreh 49",
+  "on": "Kapcsold be a(z) 49. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 49. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c50",
+  "type": "dial",
+  "label": "Kormányzati végreha 50",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin",
+   "Megafon"
+  ],
+  "command": "Állítsd a(z) 50. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c51",
+  "type": "slider",
+  "label": "Rezsicsökkentési vé 51",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 51. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c52",
+  "type": "button",
+  "label": "Közbeszerzési végre 52",
+  "command": "Hajtsd végre a(z) 52. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c53",
+  "type": "toggle",
+  "label": "Stadionépítési végr 53",
+  "on": "Kapcsold be a(z) 53. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 53. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c54",
+  "type": "dial",
+  "label": "Alapítványi végreha 54",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány"
+  ],
+  "command": "Állítsd a(z) 54. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c55",
+  "type": "slider",
+  "label": "Propaganda végrehaj 55",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 55. csúszkát erre: {value}!"
+ },
+ {
+  "id": "c56",
+  "type": "button",
+  "label": "Konzultációs végreh 56",
+  "command": "Hajtsd végre a(z) 56. kiemelt beruházást mo!"
+ },
+ {
+  "id": "c57",
+  "type": "toggle",
+  "label": "Kastélyvásárlási vé 57",
+  "on": "Kapcsold be a(z) 57. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 57. közpénzszivattyút most!",
+  "onLabel": "BEKAPCS",
+  "offLabel": "KIKAPCS"
+ },
+ {
+  "id": "c58",
+  "type": "dial",
+  "label": "Kegyelmi végrehajtá 58",
+  "values": [
+   "Felcsút",
+   "Brüsszel",
+   "Gyurcsány",
+   "Novák Katalin"
+  ],
+  "command": "Állítsd a(z) 58. tekerőt erre: {value}!"
+ },
+ {
+  "id": "c59",
+  "type": "slider",
+  "label": "Médiaholding végreh 59",
+  "values": [
+   "Nulla",
+   "Kevés",
+   "Közepes",
+   "Sok",
+   "Rengeteg",
+   "Kétharmad"
+  ],
+  "command": "Húzd a(z) 59. csúszkát erre: {value}!"
+ }
+]
