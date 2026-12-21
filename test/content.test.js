@@ -83,3 +83,55 @@ test('nincs rázásra (mozgásérzékelőre) utaló szöveg – minden katasztr�
   assert.match(events.eu_eljaras.subtitle, /mérföldk/);
   assert.ok(events.osszefogas.slogans.length >= 6, 'legalább 6 tábla-szöveg');
 });
+
+
+test('új vezérlőtípusok normalizálása és hibái', () => {
+  const problems = [];
+  const out = normalizeControls([
+    { id: 'a', type: 'choice', label: 'Választó', values: ['x', 'y', 'z'], icons: ['🅰️'], command: 'Választó: {value}!' },
+    { id: 'b', type: 'choice', label: 'Térkép', layout: 'map', values: ['a', 'b', 'c'], command: 'Térkép: {value}!' }, // térképhez 5 kell
+    { id: 'c', type: 'hold', label: 'Tartás', command: 'Tartsd a tartást!', ms: 99999 },
+    { id: 'd', type: 'swipe', label: 'Húzás', dirs: ['north'], command: 'Húzd a húzást!' }, // rossz irány
+    { id: 'e', type: 'swipe', label: 'Kettő', dirs: ['left', 'right'], command: 'Kettő: {value}!' }, // values kell
+    { id: 'f', type: 'tapcount', label: 'Koppintás', command: 'Koppints {value}-t a koppintásra!' }, // alapértékek
+    { id: 'g', type: 'tapcount', label: 'Sok', values: ['2', '99'], command: 'Sok {value}!' }, // tartományon kívül
+    { id: 'h', type: 'keypad', label: 'Kód', values: ['1-2-3', '7-8-9'], command: 'Kód: {value}!' }, // 7-9 nincs a billentyűzeten
+    { id: 'i', type: 'keypad', label: 'Kódok', values: ['1-2-3', '4-5'], command: 'Kódok: {value}!' }, // eltérő hossz
+    { id: 'j', type: 'keypad', label: 'Jó kód', values: ['1-2-3', '4-5-6'], command: 'Jó kód: {value}!' },
+    { id: 'k', type: 'crank', label: 'Tekerés', command: 'Tekerés: {value} kör!' },
+    { id: 'l', type: 'drag', label: 'Ráhúzás', values: ['A', 'B'], command: 'Ráhúzás ide: {value}!' },
+    { id: 'm', type: 'sign', label: 'Aláírás', command: 'Írd alá: aláírás!' },
+    { id: 'n', type: 'button', label: 'Hankó', command: 'Hagyj ott mindenkit!' }, // nem nevezi meg a vezérlőt → figyelmeztetés
+  ], problems);
+  assert.deepEqual(out.map((c) => c.id), ['a', 'c', 'f', 'j', 'k', 'l', 'm', 'n']);
+  const by = (id) => out.find((c) => c.id === id);
+  assert.deepEqual(by('a').icons, ['🅰️', '', '']);
+  assert.equal(by('c').ms, 3000, 'tartás ideje korlátozva');
+  assert.deepEqual(by('f').values, ['2', '3', '4', '5']);
+  assert.deepEqual(by('k').values, ['1', '2', '3']);
+  assert.equal(by('j').codeLength, 3);
+  assert.equal(by('j').digits, 6);
+  assert.equal(by('m').hint, 'Aláírás');
+  assert.deepEqual(commandTexts(by('m')), [{ text: 'Írd alá: aláírás!', value: null }]);
+  assert.deepEqual(commandTexts(by('j')).map((t) => t.text), ['Jó kód: 1-2-3!', 'Jó kód: 4-5-6!']);
+  for (const id of ['b', 'd', 'e', 'g', 'h', 'i']) assert.ok(problems.some((p) => p.level === 'error' && p.msg.includes(`(${id})`)), id + ' hiba');
+  assert.ok(problems.some((p) => p.level === 'warn' && p.msg.includes('(n)') && p.msg.includes('nem nevezi meg')), 'megnevezés-figyelmeztetés');
+  assert.ok(problems.some((p) => p.level === 'warn' && p.msg.includes('(c)') && p.msg.includes('ms')), 'ms figyelmeztetés');
+});
+
+test('a mellékelt tartalom: legfeljebb 8 sima gomb, minden új típus szerepel, Matolcsy megyeválasztó', () => {
+  const c = loadContent(path.join(__dirname, '..', 'content'));
+  assert.equal(c.problems.filter((p) => p.level === 'warn').length, 0, c.problems.map((p) => p.msg).join('\n'));
+  assert.ok(c.controls.length >= 65);
+  const count = (t) => c.controls.filter((x) => x.type === t).length;
+  assert.ok(count('button') <= 8, 'gombok: ' + count('button'));
+  for (const t of ['choice', 'hold', 'swipe', 'tapcount', 'drag', 'sign', 'crank', 'keypad', 'toggle', 'dial', 'slider']) assert.ok(count(t) >= 2, t);
+  const m = c.controls.find((x) => x.id === 'matolcsy');
+  assert.equal(m.type, 'choice');
+  assert.equal(m.layout, 'map');
+  assert.ok(m.values.includes('Zala') && m.values.includes('Pest'));
+  for (const ctl of c.controls) {
+    for (const t of commandTexts(ctl)) assert.ok(t.text.length <= 44, t.text);
+    for (const v of ctl.values || []) assert.ok(v.length <= 12 || ctl.type === 'dial' || ctl.type === 'slider', v);
+  }
+});

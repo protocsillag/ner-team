@@ -3,6 +3,7 @@
 
 const { EventEmitter } = require('events');
 const crypto = require('crypto');
+const { isMomentary, TYPE_TIME_BONUS } = require('./content');
 
 const MAX_PLAYERS = 10;
 const MIN_PLAYERS = 2;
@@ -77,6 +78,7 @@ class Game extends EventEmitter {
     this.target = 0;
     this.health = this.opts.startHealth;
     this.controlState = new Map();
+    this.lastValue = new Map(); // pillanatnyi vezérlők utoljára kért értéke
     this.owner = new Map(); // controlId -> playerId
     this.nextEventAt = Infinity;
     this.feed = [];
@@ -207,9 +209,18 @@ class Game extends EventEmitter {
     return Math.max(3, Math.round((o.targetBase + o.targetPerPlayer * n) * (1 + o.levelGrowth * (level - 1)) * o.targetScale));
   }
 
-  cmdDuration(level) {
+  /** Parancsidő ms-ban; a hosszabb mozdulatok (tartás, tekerés, aláírás…) több időt kapnak. */
+  cmdDuration(level, type) {
     const o = this.opts;
-    return Math.round(Math.max(o.cmdMin, o.cmdStart - o.cmdStep * (level - 1)) * 1000 * o.cmdTimeScale);
+    const bonus = (type && TYPE_TIME_BONUS[type]) || 0;
+    return Math.round((Math.max(o.cmdMin, o.cmdStart - o.cmdStep * (level - 1)) * 1000 + bonus) * o.cmdTimeScale);
+  }
+
+  /** Kezdőállapot: kapcsoló → véletlen bool, tekerő/csúszka → véletlen index, pillanatnyi típus → null. */
+  initialState(c) {
+    if (c.type === 'toggle') return this.rng() < 0.5;
+    if (c.type === 'dial' || c.type === 'slider') return this.rand(c.values.length);
+    return null;
   }
 
   startLevel(level, now) {
@@ -239,10 +250,7 @@ class Game extends EventEmitter {
       i += size;
       for (const id of p.panel) {
         this.owner.set(id, p.id);
-        const c = this.controlsById.get(id);
-        if (c.type === 'toggle') this.controlState.set(id, this.rng() < 0.5);
-        else if (c.type === 'dial' || c.type === 'slider') this.controlState.set(id, this.rand(c.values.length));
-        else this.controlState.set(id, null);
+        this.controlState.set(id, this.initialState(this.controlsById.get(id)));
       }
     }
   }
@@ -254,8 +262,7 @@ class Game extends EventEmitter {
     p.panel = free.slice(0, size).map((c) => c.id);
     for (const id of p.panel) {
       this.owner.set(id, p.id);
-      const c = this.controlsById.get(id);
-      this.controlState.set(id, c.type === 'toggle' ? this.rng() < 0.5 : c.values ? this.rand(c.values.length) : null);
+      this.controlState.set(id, this.initialState(this.controlsById.get(id)));
     }
   }
 
@@ -278,19 +285,101 @@ class Game extends EventEmitter {
     if (p.lastControlId && pool.length > 1) pool = pool.filter((c) => c.id !== p.lastControlId);
     const choice = this.pick(pool);
     const c = this.controlsById.get(choice.id);
-    const cur = this.controlState.get(c.id);
-    let value = null; let text;
-    if (c.type === 'button') { text = c.command; }
-    else if (c.type === 'toggle') { value = !cur; text = value ? c.on : c.off; }
-    else {
-      const opts = c.values.map((_, i) => i).filter((i) => i !== cur);
-      value = this.pick(opts);
-      text = c.command.split('{value}').join(c.values[value]);
+    let value = null;
+    if (c.type === 'toggle') value = !this.controlState.get(c.id);
+    else if (c.values) {
+      // állapotos típusnál ne a mostani állást kérje; pillanatnyinál ne ugyanazt, mint legutóbb ezen a vezérlőn
+      const avoid = isMomentary(c) ? this.lastValue.get(c.id) : this.controlState.get(c.id);
+      const opts = c.values.map((_, i) => i).filter((i) => i !== avoid);
+      value = this.pick(opts.length ? opts : c.values.map((_, i) => i));
     }
-    const dur = this.cmdDuration(this.level);
-    p.command = { id: crypto.randomBytes(4).toString('hex'), controlId: c.id, value, text, issuedAt: now, expiresAt: now + dur, duration: dur };
+    return this.setCommand(p, c, value, now);
+  }
+
+  /** Parancs szövege egy vezérlőre és célértékre. */
+  commandText(c, value) {
+    if (c.type === 'toggle') return value ? c.on : c.off;
+    if (c.values && value != null) return c.command.split('{value}').join(c.values[value]);
+    return c.command;
+  }
+
+  setCommand(p, c, value, now) {
+    const dur = this.cmdDuration(this.level, c.type);
+    p.command = { id: crypto.randomBytes(4).toString('hex'), controlId: c.id, value, text: this.commandText(c, value), issuedAt: now, expiresAt: now + dur, duration: dur };
     p.lastControlId = c.id;
+    if (c.values) this.lastValue.set(c.id, value);
     return p.command;
+  }
+
+  /**
+   * A kliens által küldött érték ellenőrzése és normalizálása.
+   * Visszaad: { ok, v } – v a parancsokkal összevethető érték (index / bool / null), -1 = érvényes, de egyik opcióval sem egyezik.
+   */
+  parseValue(c, value) {
+    const bad = { ok: false };
+    switch (c.type) {
+      case 'toggle': return typeof value === 'boolean' ? { ok: true, v: value } : bad;
+      case 'dial': case 'slider': case 'choice': case 'drag': case 'swipe': {
+        if (c.type === 'swipe' && !c.values) return value == null || value === 0 ? { ok: true, v: null } : bad;
+        const v = Number(value);
+        if (value === null || value === '' || typeof value === 'boolean' || !Number.isInteger(v) || v < 0 || v >= c.values.length) return bad;
+        return { ok: true, v };
+      }
+      case 'tapcount': case 'crank': {
+        const n = Number(value);
+        if (value === null || typeof value === 'boolean' || !Number.isInteger(n) || n < 1 || n > 50) return bad;
+        return { ok: true, v: c.values.indexOf(String(n)) };
+      }
+      case 'keypad': {
+        if (typeof value !== 'string' || !/^[0-9]{1,8}$/.test(value)) return bad;
+        return { ok: true, v: c.values.findIndex((x) => x.replace(/[^0-9]/g, '') === value) };
+      }
+      default: return { ok: true, v: null }; // button, hold, sign
+    }
+  }
+
+  // ---------- teszt-segédek (NER_DEBUG) ----------
+  /** Adott vezérlők a játékos pultjára (cserével, hogy a pultméretek maradjanak). */
+  forcePanel(playerId, ids, now = Date.now()) {
+    const p = this.players.get(playerId);
+    if (!p || this.state !== 'playing' || !Array.isArray(ids)) return false;
+    ids = ids.filter((id) => this.controlsById.has(id)).slice(0, Math.max(1, p.panel.length || ids.length));
+    const touched = new Set();
+    ids.forEach((id, k) => {
+      if (p.panel[k] === id) return;
+      const cur = p.panel.indexOf(id);
+      if (cur >= 0) { [p.panel[cur], p.panel[k]] = [p.panel[k], p.panel[cur]]; return; }
+      const prevOwner = this.owner.get(id);
+      const old = p.panel[k];
+      if (prevOwner) {
+        const q = this.players.get(prevOwner);
+        const j = q.panel.indexOf(id);
+        if (old) { q.panel[j] = old; this.owner.set(old, q.id); this.controlState.set(old, this.initialState(this.controlsById.get(old))); } else q.panel.splice(j, 1);
+      } else if (old) { this.owner.delete(old); this.controlState.delete(old); }
+      if (old) touched.add(old);
+      p.panel[k] = id;
+      this.owner.set(id, p.id);
+      this.controlState.set(id, this.initialState(this.controlsById.get(id)));
+      touched.add(id);
+    });
+    for (const q of this.connectedPlayers) if (q.command && (touched.has(q.command.controlId) || !this.owner.has(q.command.controlId))) this.issueCommand(q, now);
+    this.changed();
+    return true;
+  }
+
+  /** Egy adott parancs kiosztása (value: index / bool / null). */
+  forceCommand(playerId, controlId, value, now = Date.now()) {
+    const p = this.players.get(playerId);
+    const c = this.controlsById.get(controlId);
+    if (!p || !c || this.state !== 'playing' || !this.owner.has(controlId)) return null;
+    if (c.type === 'toggle') value = typeof value === 'boolean' ? value : !this.controlState.get(controlId);
+    else if (c.values) { value = Number.isInteger(value) && value >= 0 && value < c.values.length ? value : 0; if (!isMomentary(c) && value === this.controlState.get(controlId)) value = (value + 1) % c.values.length; }
+    else value = null;
+    for (const q of this.connectedPlayers) if (q !== p && q.command && q.command.controlId === controlId) q.command = null;
+    const cmd = this.setCommand(p, c, value, now);
+    for (const q of this.connectedPlayers) if (!q.command) this.issueCommand(q, now);
+    this.changed();
+    return cmd;
   }
 
   // ---------- akciók ----------
@@ -300,21 +389,19 @@ class Game extends EventEmitter {
     if (!p || this.state !== 'playing') return { ok: false, error: 'not-playing' };
     if (!p.panel.includes(controlId)) return { ok: false, error: 'not-your-control' };
     const c = this.controlsById.get(controlId);
-    let v = null;
-    if (c.type === 'toggle') {
-      if (typeof value !== 'boolean') return { ok: false, error: 'bad-value' };
-      v = value;
-    } else if (c.type === 'dial' || c.type === 'slider') {
-      v = Number(value);
-      if (!Number.isInteger(v) || v < 0 || v >= c.values.length) return { ok: false, error: 'bad-value' };
-    }
-    if (c.type !== 'button') this.controlState.set(controlId, v);
+    const parsed = this.parseValue(c, value);
+    if (!parsed.ok) return { ok: false, error: 'bad-value' };
+    const v = parsed.v;
+    const momentary = isMomentary(c);
+    if (!momentary) this.controlState.set(controlId, v);
     p.stats.actions++;
-    // Van-e parancs, ami erre vonatkozik?
+    // Van-e parancs, ami erre vonatkozik? (pillanatnyi típusnál -1 = egyik opció sem)
     let matched = null;
-    for (const q of this.connectedPlayers) {
-      const cmd = q.command;
-      if (cmd && cmd.controlId === controlId && (c.type === 'button' || cmd.value === v)) { matched = q; break; }
+    if (v !== -1) {
+      for (const q of this.connectedPlayers) {
+        const cmd = q.command;
+        if (cmd && cmd.controlId === controlId && cmd.value === v) { matched = q; break; }
+      }
     }
     if (matched) {
       this.stats.completed++;
@@ -327,7 +414,8 @@ class Game extends EventEmitter {
       if (this.progress >= this.target) this.levelComplete(now);
     } else {
       this.stats.wrong++;
-      this.fx(p.id, 'neutral');
+      // pillanatnyi mozdulatnál jelezzük, hogy ez most nem kellett ("rossz!")
+      this.fx(p.id, momentary ? 'miss' : 'neutral', momentary ? { controlId } : undefined);
     }
     this.changed();
     return { ok: true, matched: !!matched };
@@ -485,6 +573,7 @@ class Game extends EventEmitter {
     const v = { id: c.id, type: c.type, label: c.label, state: this.controlState.get(id) };
     if (c.values) v.values = c.values;
     if (c.type === 'toggle') { v.onLabel = c.onLabel; v.offLabel = c.offLabel; }
+    for (const k of ['layout', 'icon', 'icons', 'dirs', 'ms', 'hint', 'codeLength', 'digits']) if (c[k] !== undefined) v[k] = c[k];
     return v;
   }
 

@@ -143,9 +143,14 @@ function createServer({ port = numEnv('PORT', 3000), host = '0.0.0.0', contentDi
         if (d.eventRate === 0) game.nextEventAt = Infinity;
         if ('cmdTimeScale' in d) {
           const now = Date.now();
-          for (const p of game.connectedPlayers) if (p.command) { p.command.duration = game.cmdDuration(game.level); p.command.expiresAt = now + p.command.duration; }
+          for (const p of game.connectedPlayers) if (p.command) { const c = game.controlsById.get(p.command.controlId); p.command.duration = game.cmdDuration(game.level, c && c.type); p.command.expiresAt = now + p.command.duration; }
           game.changed();
         }
+      });
+      socket.on('debug:panel', (d) => { if (d) game.forcePanel(d.playerId, d.controlIds, Date.now()); });
+      socket.on('debug:command', (d, ack) => {
+        const cmd = d ? game.forceCommand(d.playerId, d.controlId, d.value, Date.now()) : null;
+        if (typeof ack === 'function') ack(cmd ? { id: cmd.id, text: cmd.text, value: cmd.value } : null);
       });
       socket.on('debug:dump', (_, ack) => {
         if (typeof ack !== 'function') return;

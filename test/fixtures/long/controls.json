@@ -3,14 +3,14 @@
   "id": "c0",
   "type": "button",
   "label": "Kormányzati végrehaj 0",
-  "command": "Hajtsd végre a(z) 0. kiemelt beruházást mos!"
+  "command": "Hajtsd végre a(z) 00. kiemelt beruházást mos"
  },
  {
   "id": "c1",
   "type": "toggle",
   "label": "Rezsicsökkentési vég 1",
-  "on": "Kapcsold be a(z) 1. közpénzszivattyút most !",
-  "off": "Kapcsold ki a(z) 1. közpénzszivattyút most !",
+  "on": "Kapcsold be a(z) 01. közpénzszivattyút most!",
+  "off": "Kapcsold ki a(z) 01. közpénzszivattyút most!",
   "onLabel": "BEKAPCS",
   "offLabel": "KIKAPCS"
  },
@@ -25,7 +25,7 @@
    "Novák Katalin",
    "Megafon"
   ],
-  "command": "Állítsd a(z) 2. tekerőt erre: {value}!"
+  "command": "Állítsd a(z) 02. tekerőt erre: {value}!"
  },
  {
   "id": "c3",
@@ -39,94 +39,112 @@
    "Rengeteg",
    "Kétharmad"
   ],
-  "command": "Húzd a(z) 3. csúszkát erre: {value}!"
+  "command": "Húzd a(z) 03. csúszkát erre: {value}!"
  },
  {
   "id": "c4",
-  "type": "button",
+  "type": "choice",
   "label": "Alapítványi végrehaj 4",
-  "command": "Hajtsd végre a(z) 4. kiemelt beruházást mos!"
+  "layout": "map",
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun",
+   "Komárom-Eszt",
+   "Borsod-Abaúj"
+  ],
+  "command": "Bújtasd el (04) ide: {value}!!!!!!!!!!"
  },
  {
   "id": "c5",
-  "type": "toggle",
+  "type": "hold",
   "label": "Propaganda végrehajt 5",
-  "on": "Kapcsold be a(z) 5. közpénzszivattyút most !",
-  "off": "Kapcsold ki a(z) 5. közpénzszivattyút most !",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "icon": "⛏️",
+  "ms": 1500,
+  "command": "Tartsd nyomva a(z) 05. hosszú nevű gombot!"
  },
  {
   "id": "c6",
-  "type": "dial",
+  "type": "swipe",
   "label": "Konzultációs végreha 6",
-  "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány"
+  "dirs": [
+   "left",
+   "right"
   ],
-  "command": "Állítsd a(z) 6. tekerőt erre: {value}!"
+  "values": [
+   "Balra-Bécsbe",
+   "Jobbra-Pestr"
+  ],
+  "icon": "🎓",
+  "command": "Húzd a(z) 06. csúszkapadot: {value}!!!!"
  },
  {
   "id": "c7",
-  "type": "slider",
+  "type": "tapcount",
   "label": "Kastélyvásárlási vég 7",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
   ],
-  "command": "Húzd a(z) 7. csúszkát erre: {value}!"
+  "icon": "📄",
+  "command": "Koppints {value}-szor a(z) 07. pecsételőre!!!!"
  },
  {
   "id": "c8",
-  "type": "button",
+  "type": "drag",
   "label": "Kegyelmi végrehajtás 8",
-  "command": "Hajtsd végre a(z) 8. kiemelt beruházást mos!"
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun"
+  ],
+  "icon": "💰",
+  "icons": [
+   "📣",
+   "🏦",
+   "🏟️"
+  ],
+  "command": "Húzd a pénzt a(z) 08. célba: {value}!!!"
  },
  {
   "id": "c9",
-  "type": "toggle",
+  "type": "sign",
   "label": "Médiaholding végreha 9",
-  "on": "Kapcsold be a(z) 9. közpénzszivattyút most !",
-  "off": "Kapcsold ki a(z) 9. közpénzszivattyút most !",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "hint": "Státusztörvény",
+  "command": "Írd alá a(z) 09. nagyon hosszú törvényt most!"
  },
  {
   "id": "c10",
-  "type": "dial",
+  "type": "crank",
   "label": "Kormányzati végreha 10",
   "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány",
-   "Novák Katalin"
+   "1",
+   "2",
+   "3"
   ],
-  "command": "Állítsd a(z) 10. tekerőt erre: {value}!"
+  "icon": "🚂",
+  "command": "Tekerd a(z) 10. kisvasutat: {value} kört most!!!"
  },
  {
   "id": "c11",
-  "type": "slider",
+  "type": "keypad",
   "label": "Rezsicsökkentési vé 11",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "3-1-4-2",
+   "2-6-5-1",
+   "1-5-2-6",
+   "6-4-1-3"
   ],
-  "command": "Húzd a(z) 11. csúszkát erre: {value}!"
+  "command": "Üsd be a(z) 11. titkos kódot: {value}!!!!!"
  },
  {
   "id": "c12",
   "type": "button",
   "label": "Közbeszerzési végre 12",
-  "command": "Hajtsd végre a(z) 12. kiemelt beruházást mo!"
+  "command": "Hajtsd végre a(z) 12. kiemelt beruházást mos"
  },
  {
   "id": "c13",
@@ -166,90 +184,107 @@
  },
  {
   "id": "c16",
-  "type": "button",
+  "type": "choice",
   "label": "Konzultációs végreh 16",
-  "command": "Hajtsd végre a(z) 16. kiemelt beruházást mo!"
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun",
+   "Komárom-Eszt"
+  ],
+  "icons": [
+   "🏰",
+   "🏯",
+   "🏛️",
+   "🏚️"
+  ],
+  "command": "Válaszd a(z) 16. opciót: {value}!!!!!!"
  },
  {
   "id": "c17",
-  "type": "toggle",
+  "type": "hold",
   "label": "Kastélyvásárlási vé 17",
-  "on": "Kapcsold be a(z) 17. közpénzszivattyút most!",
-  "off": "Kapcsold ki a(z) 17. közpénzszivattyút most!",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "icon": "⛏️",
+  "ms": 1500,
+  "command": "Tartsd nyomva a(z) 17. hosszú nevű gombot!"
  },
  {
   "id": "c18",
-  "type": "dial",
+  "type": "swipe",
   "label": "Kegyelmi végrehajtá 18",
-  "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány"
+  "dirs": [
+   "left"
   ],
-  "command": "Állítsd a(z) 18. tekerőt erre: {value}!"
+  "icon": "🧗",
+  "command": "Húzd el a(z) 18. tokent a jelzett irányba!"
  },
  {
   "id": "c19",
-  "type": "slider",
+  "type": "tapcount",
   "label": "Médiaholding végreh 19",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
   ],
-  "command": "Húzd a(z) 19. csúszkát erre: {value}!"
+  "icon": "📄",
+  "command": "Koppints {value}-szor a(z) 19. pecsételőre!!!!"
  },
  {
   "id": "c20",
-  "type": "button",
+  "type": "drag",
   "label": "Kormányzati végreha 20",
-  "command": "Hajtsd végre a(z) 20. kiemelt beruházást mo!"
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun"
+  ],
+  "icon": "💰",
+  "icons": [
+   "📣",
+   "🏦",
+   "🏟️"
+  ],
+  "command": "Húzd a pénzt a(z) 20. célba: {value}!!!"
  },
  {
   "id": "c21",
-  "type": "toggle",
+  "type": "sign",
   "label": "Rezsicsökkentési vé 21",
-  "on": "Kapcsold be a(z) 21. közpénzszivattyút most!",
-  "off": "Kapcsold ki a(z) 21. közpénzszivattyút most!",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "hint": "Státusztörvény",
+  "command": "Írd alá a(z) 21. nagyon hosszú törvényt most!"
  },
  {
   "id": "c22",
-  "type": "dial",
+  "type": "crank",
   "label": "Közbeszerzési végre 22",
   "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány",
-   "Novák Katalin"
+   "1",
+   "2",
+   "3"
   ],
-  "command": "Állítsd a(z) 22. tekerőt erre: {value}!"
+  "icon": "🚂",
+  "command": "Tekerd a(z) 22. kisvasutat: {value} kört most!!!"
  },
  {
   "id": "c23",
-  "type": "slider",
+  "type": "keypad",
   "label": "Stadionépítési végr 23",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "3-1-4-2",
+   "2-6-5-1",
+   "1-5-2-6",
+   "6-4-1-3"
   ],
-  "command": "Húzd a(z) 23. csúszkát erre: {value}!"
+  "command": "Üsd be a(z) 23. titkos kódot: {value}!!!!!"
  },
  {
   "id": "c24",
   "type": "button",
   "label": "Alapítványi végreha 24",
-  "command": "Hajtsd végre a(z) 24. kiemelt beruházást mo!"
+  "command": "Hajtsd végre a(z) 24. kiemelt beruházást mos"
  },
  {
   "id": "c25",
@@ -289,90 +324,108 @@
  },
  {
   "id": "c28",
-  "type": "button",
+  "type": "choice",
   "label": "Kegyelmi végrehajtá 28",
-  "command": "Hajtsd végre a(z) 28. kiemelt beruházást mo!"
+  "layout": "map",
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun",
+   "Komárom-Eszt",
+   "Borsod-Abaúj"
+  ],
+  "command": "Bújtasd el (28) ide: {value}!!!!!!!!!!"
  },
  {
   "id": "c29",
-  "type": "toggle",
+  "type": "hold",
   "label": "Médiaholding végreh 29",
-  "on": "Kapcsold be a(z) 29. közpénzszivattyút most!",
-  "off": "Kapcsold ki a(z) 29. közpénzszivattyút most!",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "icon": "⛏️",
+  "ms": 1500,
+  "command": "Tartsd nyomva a(z) 29. hosszú nevű gombot!"
  },
  {
   "id": "c30",
-  "type": "dial",
+  "type": "swipe",
   "label": "Kormányzati végreha 30",
-  "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány"
+  "dirs": [
+   "left",
+   "right"
   ],
-  "command": "Állítsd a(z) 30. tekerőt erre: {value}!"
+  "values": [
+   "Balra-Bécsbe",
+   "Jobbra-Pestr"
+  ],
+  "icon": "🎓",
+  "command": "Húzd a(z) 30. csúszkapadot: {value}!!!!"
  },
  {
   "id": "c31",
-  "type": "slider",
+  "type": "tapcount",
   "label": "Rezsicsökkentési vé 31",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
   ],
-  "command": "Húzd a(z) 31. csúszkát erre: {value}!"
+  "icon": "📄",
+  "command": "Koppints {value}-szor a(z) 31. pecsételőre!!!!"
  },
  {
   "id": "c32",
-  "type": "button",
+  "type": "drag",
   "label": "Közbeszerzési végre 32",
-  "command": "Hajtsd végre a(z) 32. kiemelt beruházást mo!"
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun"
+  ],
+  "icon": "💰",
+  "icons": [
+   "📣",
+   "🏦",
+   "🏟️"
+  ],
+  "command": "Húzd a pénzt a(z) 32. célba: {value}!!!"
  },
  {
   "id": "c33",
-  "type": "toggle",
+  "type": "sign",
   "label": "Stadionépítési végr 33",
-  "on": "Kapcsold be a(z) 33. közpénzszivattyút most!",
-  "off": "Kapcsold ki a(z) 33. közpénzszivattyút most!",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "hint": "Státusztörvény",
+  "command": "Írd alá a(z) 33. nagyon hosszú törvényt most!"
  },
  {
   "id": "c34",
-  "type": "dial",
+  "type": "crank",
   "label": "Alapítványi végreha 34",
   "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány",
-   "Novák Katalin"
+   "1",
+   "2",
+   "3"
   ],
-  "command": "Állítsd a(z) 34. tekerőt erre: {value}!"
+  "icon": "🚂",
+  "command": "Tekerd a(z) 34. kisvasutat: {value} kört most!!!"
  },
  {
   "id": "c35",
-  "type": "slider",
+  "type": "keypad",
   "label": "Propaganda végrehaj 35",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "3-1-4-2",
+   "2-6-5-1",
+   "1-5-2-6",
+   "6-4-1-3"
   ],
-  "command": "Húzd a(z) 35. csúszkát erre: {value}!"
+  "command": "Üsd be a(z) 35. titkos kódot: {value}!!!!!"
  },
  {
   "id": "c36",
   "type": "button",
   "label": "Konzultációs végreh 36",
-  "command": "Hajtsd végre a(z) 36. kiemelt beruházást mo!"
+  "command": "Hajtsd végre a(z) 36. kiemelt beruházást mos"
  },
  {
   "id": "c37",
@@ -412,90 +465,107 @@
  },
  {
   "id": "c40",
-  "type": "button",
+  "type": "choice",
   "label": "Kormányzati végreha 40",
-  "command": "Hajtsd végre a(z) 40. kiemelt beruházást mo!"
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun",
+   "Komárom-Eszt"
+  ],
+  "icons": [
+   "🏰",
+   "🏯",
+   "🏛️",
+   "🏚️"
+  ],
+  "command": "Válaszd a(z) 40. opciót: {value}!!!!!!"
  },
  {
   "id": "c41",
-  "type": "toggle",
+  "type": "hold",
   "label": "Rezsicsökkentési vé 41",
-  "on": "Kapcsold be a(z) 41. közpénzszivattyút most!",
-  "off": "Kapcsold ki a(z) 41. közpénzszivattyút most!",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "icon": "⛏️",
+  "ms": 1500,
+  "command": "Tartsd nyomva a(z) 41. hosszú nevű gombot!"
  },
  {
   "id": "c42",
-  "type": "dial",
+  "type": "swipe",
   "label": "Közbeszerzési végre 42",
-  "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány"
+  "dirs": [
+   "left"
   ],
-  "command": "Állítsd a(z) 42. tekerőt erre: {value}!"
+  "icon": "🧗",
+  "command": "Húzd el a(z) 42. tokent a jelzett irányba!"
  },
  {
   "id": "c43",
-  "type": "slider",
+  "type": "tapcount",
   "label": "Stadionépítési végr 43",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
   ],
-  "command": "Húzd a(z) 43. csúszkát erre: {value}!"
+  "icon": "📄",
+  "command": "Koppints {value}-szor a(z) 43. pecsételőre!!!!"
  },
  {
   "id": "c44",
-  "type": "button",
+  "type": "drag",
   "label": "Alapítványi végreha 44",
-  "command": "Hajtsd végre a(z) 44. kiemelt beruházást mo!"
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun"
+  ],
+  "icon": "💰",
+  "icons": [
+   "📣",
+   "🏦",
+   "🏟️"
+  ],
+  "command": "Húzd a pénzt a(z) 44. célba: {value}!!!"
  },
  {
   "id": "c45",
-  "type": "toggle",
+  "type": "sign",
   "label": "Propaganda végrehaj 45",
-  "on": "Kapcsold be a(z) 45. közpénzszivattyút most!",
-  "off": "Kapcsold ki a(z) 45. közpénzszivattyút most!",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "hint": "Státusztörvény",
+  "command": "Írd alá a(z) 45. nagyon hosszú törvényt most!"
  },
  {
   "id": "c46",
-  "type": "dial",
+  "type": "crank",
   "label": "Konzultációs végreh 46",
   "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány",
-   "Novák Katalin"
+   "1",
+   "2",
+   "3"
   ],
-  "command": "Állítsd a(z) 46. tekerőt erre: {value}!"
+  "icon": "🚂",
+  "command": "Tekerd a(z) 46. kisvasutat: {value} kört most!!!"
  },
  {
   "id": "c47",
-  "type": "slider",
+  "type": "keypad",
   "label": "Kastélyvásárlási vé 47",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "3-1-4-2",
+   "2-6-5-1",
+   "1-5-2-6",
+   "6-4-1-3"
   ],
-  "command": "Húzd a(z) 47. csúszkát erre: {value}!"
+  "command": "Üsd be a(z) 47. titkos kódot: {value}!!!!!"
  },
  {
   "id": "c48",
   "type": "button",
   "label": "Kegyelmi végrehajtá 48",
-  "command": "Hajtsd végre a(z) 48. kiemelt beruházást mo!"
+  "command": "Hajtsd végre a(z) 48. kiemelt beruházást mos"
  },
  {
   "id": "c49",
@@ -535,83 +605,101 @@
  },
  {
   "id": "c52",
-  "type": "button",
+  "type": "choice",
   "label": "Közbeszerzési végre 52",
-  "command": "Hajtsd végre a(z) 52. kiemelt beruházást mo!"
+  "layout": "map",
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun",
+   "Komárom-Eszt",
+   "Borsod-Abaúj"
+  ],
+  "command": "Bújtasd el (52) ide: {value}!!!!!!!!!!"
  },
  {
   "id": "c53",
-  "type": "toggle",
+  "type": "hold",
   "label": "Stadionépítési végr 53",
-  "on": "Kapcsold be a(z) 53. közpénzszivattyút most!",
-  "off": "Kapcsold ki a(z) 53. közpénzszivattyút most!",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "icon": "⛏️",
+  "ms": 1500,
+  "command": "Tartsd nyomva a(z) 53. hosszú nevű gombot!"
  },
  {
   "id": "c54",
-  "type": "dial",
+  "type": "swipe",
   "label": "Alapítványi végreha 54",
-  "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány"
+  "dirs": [
+   "left",
+   "right"
   ],
-  "command": "Állítsd a(z) 54. tekerőt erre: {value}!"
+  "values": [
+   "Balra-Bécsbe",
+   "Jobbra-Pestr"
+  ],
+  "icon": "🎓",
+  "command": "Húzd a(z) 54. csúszkapadot: {value}!!!!"
  },
  {
   "id": "c55",
-  "type": "slider",
+  "type": "tapcount",
   "label": "Propaganda végrehaj 55",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
   ],
-  "command": "Húzd a(z) 55. csúszkát erre: {value}!"
+  "icon": "📄",
+  "command": "Koppints {value}-szor a(z) 55. pecsételőre!!!!"
  },
  {
   "id": "c56",
-  "type": "button",
+  "type": "drag",
   "label": "Konzultációs végreh 56",
-  "command": "Hajtsd végre a(z) 56. kiemelt beruházást mo!"
+  "values": [
+   "Szabolcs-Sz.",
+   "Győr-Moson-S",
+   "Jász-Nagykun"
+  ],
+  "icon": "💰",
+  "icons": [
+   "📣",
+   "🏦",
+   "🏟️"
+  ],
+  "command": "Húzd a pénzt a(z) 56. célba: {value}!!!"
  },
  {
   "id": "c57",
-  "type": "toggle",
+  "type": "sign",
   "label": "Kastélyvásárlási vé 57",
-  "on": "Kapcsold be a(z) 57. közpénzszivattyút most!",
-  "off": "Kapcsold ki a(z) 57. közpénzszivattyút most!",
-  "onLabel": "BEKAPCS",
-  "offLabel": "KIKAPCS"
+  "hint": "Státusztörvény",
+  "command": "Írd alá a(z) 57. nagyon hosszú törvényt most!"
  },
  {
   "id": "c58",
-  "type": "dial",
+  "type": "crank",
   "label": "Kegyelmi végrehajtá 58",
   "values": [
-   "Felcsút",
-   "Brüsszel",
-   "Gyurcsány",
-   "Novák Katalin"
+   "1",
+   "2",
+   "3"
   ],
-  "command": "Állítsd a(z) 58. tekerőt erre: {value}!"
+  "icon": "🚂",
+  "command": "Tekerd a(z) 58. kisvasutat: {value} kört most!!!"
  },
  {
   "id": "c59",
-  "type": "slider",
+  "type": "keypad",
   "label": "Médiaholding végreh 59",
   "values": [
-   "Nulla",
-   "Kevés",
-   "Közepes",
-   "Sok",
-   "Rengeteg",
-   "Kétharmad"
+   "3-1-4-2",
+   "2-6-5-1",
+   "1-5-2-6",
+   "6-4-1-3"
   ],
-  "command": "Húzd a(z) 59. csúszkát erre: {value}!"
+  "command": "Üsd be a(z) 59. titkos kódot: {value}!!!!!"
  }
 ]

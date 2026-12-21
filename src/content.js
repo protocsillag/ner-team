@@ -5,15 +5,32 @@
 const fs = require('fs');
 const path = require('path');
 
-const CONTROL_TYPES = ['button', 'toggle', 'dial', 'slider'];
+const CONTROL_TYPES = ['button', 'toggle', 'dial', 'slider', 'choice', 'hold', 'swipe', 'tapcount', 'drag', 'sign', 'crank', 'keypad'];
+// Pillanatnyi (állapot nélküli) típusok: a mozdulat végén egy „akció” megy a szervernek.
+const MOMENTARY_TYPES = ['button', 'choice', 'hold', 'swipe', 'tapcount', 'drag', 'sign', 'crank', 'keypad'];
+// Típusok, amelyek parancsa egy {value} értéket hordoz (az értéklista indexe).
+const VALUE_TYPES = ['dial', 'slider', 'choice', 'tapcount', 'drag', 'crank', 'keypad'];
+const SWIPE_DIRS = ['up', 'down', 'left', 'right'];
+// Ezek a mozdulatok tovább tartanak: több idő jár rájuk (ms).
+const TYPE_TIME_BONUS = { hold: 2000, crank: 2000, sign: 2000, keypad: 2000, tapcount: 1000, drag: 1000, swipe: 500, choice: 500 };
+const isMomentary = (c) => MOMENTARY_TYPES.includes(c.type);
 const EVENT_TYPES = ['osszefogas', 'eu_eljaras', 'tisza'];
 const LIMITS = {
   label: 22,
   command: 60, // hosszabbat elfogadunk, de figyelmeztetünk 44 felett
   commandWarn: 44,
   value: 16,
+  valueWarn: 12,
+  icon: 8,
+  hint: 14,
   dialMin: 3, dialMax: 5,
   sliderMin: 3, sliderMax: 6,
+  // [min, max] ajánlott értékszám típusonként
+  range: {
+    dial: [3, 5], slider: [3, 6], choice: [2, 4], drag: [2, 3], tapcount: [2, 5], crank: [1, 3], keypad: [2, 6],
+  },
+  holdMin: 800, holdMax: 3000, holdDefault: 1800,
+  keypadDigits: 6,
   recommendedControls: 60,
 };
 
@@ -75,10 +92,23 @@ function normalizeControl(c, idx, problems) {
     if (s.length > LIMITS.command) warn(`${name} nagyon hosszú (${s.length} karakter)`);
     else if (s.length > LIMITS.commandWarn) warn(`${name} hosszabb ${LIMITS.commandWarn} karakternél (${s.length}): "${s}"`);
   };
-  if (c.type === 'button') {
-    if (!isStr(c.command)) { err('button: hiányzó command'); return null; }
+  const icon = (v, def) => (isStr(v) ? Array.from(v.trim()).slice(0, LIMITS.icon).join('') : def);
+  if (['button', 'hold', 'sign'].includes(c.type) || (c.type === 'swipe' && !Array.isArray(c.values))) {
+    if (!isStr(c.command)) { err(`${c.type}: hiányzó command`); return null; }
     out.command = c.command.trim();
+    if (out.command.includes('{value}')) warn(`${c.type}: a command {value}-t tartalmaz, de nincs értéklista`);
     checkCmd(out.command, 'command');
+  }
+  if (c.type === 'hold') {
+    const ms = Number(c.ms);
+    out.ms = Number.isFinite(ms) && ms > 0 ? Math.round(Math.min(LIMITS.holdMax, Math.max(LIMITS.holdMin, ms))) : LIMITS.holdDefault;
+    if (Number.isFinite(ms) && (ms < LIMITS.holdMin || ms > LIMITS.holdMax)) warn(`hold: ms ${LIMITS.holdMin}–${LIMITS.holdMax} között legyen (${ms})`);
+    out.icon = icon(c.icon, '✋');
+  } else if (c.type === 'sign') {
+    out.icon = icon(c.icon, '✍️');
+    out.hint = isStr(c.hint) ? c.hint.trim().slice(0, LIMITS.hint) : 'Aláírás';
+  } else if (c.type === 'button') {
+    // nincs több mező
   } else if (c.type === 'toggle') {
     out.on = isStr(c.on) ? c.on.trim() : `${label}: BE!`;
     out.off = isStr(c.off) ? c.off.trim() : `${label}: KI!`;
@@ -86,25 +116,78 @@ function normalizeControl(c, idx, problems) {
     out.onLabel = isStr(c.onLabel) ? c.onLabel.trim().slice(0, 8) : 'BE';
     out.offLabel = isStr(c.offLabel) ? c.offLabel.trim().slice(0, 8) : 'KI';
     checkCmd(out.on, 'on'); checkCmd(out.off, 'off');
+  } else if (c.type === 'swipe') {
+    const dirs = strArr(c.dirs).length ? strArr(c.dirs) : (isStr(c.dir) ? [c.dir.trim()] : []);
+    if (!dirs.length) { err('swipe: hiányzó dirs (up/down/left/right)'); return null; }
+    if (dirs.some((d) => !SWIPE_DIRS.includes(d))) { err(`swipe: ismeretlen irány: ${dirs.join(',')} (up/down/left/right)`); return null; }
+    if (new Set(dirs).size !== dirs.length) { err('swipe: ismétlődő irány'); return null; }
+    out.dirs = dirs;
+    out.icon = icon(c.icon, '👉');
+    if (Array.isArray(c.values)) {
+      const values = strArr(c.values);
+      if (values.length !== dirs.length) { err(`swipe: a values (${values.length}) és a dirs (${dirs.length}) hossza eltér`); return null; }
+      if (values.length < 2) { err('swipe: értéklistához legalább 2 irány kell (vagy hagyd el a values-t)'); return null; }
+      if (new Set(values).size !== values.length) { err('swipe: ismétlődő értékek'); return null; }
+      out.values = values;
+      for (const v of values) if (v.length > LIMITS.valueWarn) warn(`érték túl hosszú (${v.length} > ${LIMITS.valueWarn}): "${v}"`);
+      out.command = isStr(c.command) ? c.command.trim() : `${label}: {value}!`;
+      if (!out.command.includes('{value}')) { warn('command nem tartalmaz {value}-t, hozzáfűzzük'); out.command += ' ({value})'; }
+      for (const v of values) checkCmd(out.command.split('{value}').join(v), 'command');
+    } else if (dirs.length > 1) { err('swipe: több irányhoz values (irányonkénti felirat) kell'); return null; }
   } else {
-    const values = strArr(c.values);
-    const [min, max] = c.type === 'dial' ? [LIMITS.dialMin, LIMITS.dialMax] : [LIMITS.sliderMin, LIMITS.sliderMax];
-    if (values.length < 2) { err(`${c.type}: legalább 2 érték kell (ajánlott ${min}–${max})`); return null; }
-    if (values.length < min || values.length > max) warn(`${c.type}: ${values.length} érték (ajánlott ${min}–${max})`);
-    out.values = values.slice(0, max + 2);
-    if (new Set(out.values).size !== out.values.length) { err(`${c.type}: ismétlődő értékek`); return null; }
-    for (const v of out.values) if (v.length > LIMITS.value) warn(`érték túl hosszú (${v.length} > ${LIMITS.value}): "${v}"`);
+    // dial, slider, choice, tapcount, drag, crank, keypad – értéklistás típusok
+    let values = Array.isArray(c.values) ? c.values.filter((v) => typeof v === 'number' || isStr(v)).map((v) => String(v).trim()) : [];
+    if (!values.length && c.type === 'tapcount') values = ['2', '3', '4', '5'];
+    if (!values.length && c.type === 'crank') values = ['1', '2', '3'];
+    const [min, max] = LIMITS.range[c.type];
+    const hardMin = c.type === 'crank' ? 1 : 2;
+    if (values.length < hardMin) { err(`${c.type}: legalább ${hardMin} érték kell (ajánlott ${min}–${max})`); return null; }
+    if (c.type === 'choice' && c.layout === 'map') {
+      if (values.length !== 5) { err('choice (térkép): pontosan 5 érték kell (ÉNy, DNy, közép, ÉK, DK)'); return null; }
+      out.layout = 'map';
+    } else if (values.length < min || values.length > max) warn(`${c.type}: ${values.length} érték (ajánlott ${min}–${max})`);
+    const keep = c.type === 'choice' && out.layout === 'map' ? 5 : max + (c.type === 'dial' || c.type === 'slider' ? 2 : 0);
+    if (values.length > keep) { warn(`${c.type}: csak az első ${keep} értéket használjuk`); values = values.slice(0, keep); }
+    if (new Set(values).size !== values.length) { err(`${c.type}: ismétlődő értékek`); return null; }
+    if (c.type === 'tapcount' || c.type === 'crank') {
+      const lim = c.type === 'tapcount' ? [2, 6] : [1, 3];
+      if (values.some((v) => !/^\d+$/.test(v) || +v < lim[0] || +v > lim[1])) { err(`${c.type}: az értékek ${lim[0]}–${lim[1]} közötti egész számok legyenek`); return null; }
+    }
+    if (c.type === 'keypad') {
+      const digits = values.map((v) => v.replace(/[^0-9]/g, ''));
+      const re = new RegExp(`^[1-${LIMITS.keypadDigits}]{2,4}$`);
+      if (digits.some((d) => !re.test(d))) { err(`keypad: a kódok 2–4 számjegyből álljanak, csak 1–${LIMITS.keypadDigits} számjegyekkel (pl. "3-1-4")`); return null; }
+      if (new Set(digits.map((d) => d.length)).size !== 1) { err('keypad: minden kód azonos hosszú legyen'); return null; }
+      if (new Set(digits).size !== digits.length) { err('keypad: ismétlődő kódok'); return null; }
+      out.codeLength = digits[0].length;
+      out.digits = LIMITS.keypadDigits;
+    }
+    out.values = values;
+    const vlim = c.type === 'dial' || c.type === 'slider' ? LIMITS.value : LIMITS.valueWarn;
+    for (const v of out.values) if (v.length > vlim) warn(`érték túl hosszú (${v.length} > ${vlim}): "${v}"`);
     out.command = isStr(c.command) ? c.command.trim() : `${label}: {value}!`;
     if (!out.command.includes('{value}')) { warn('command nem tartalmaz {value}-t, hozzáfűzzük'); out.command += ' ({value})'; }
-    for (const v of out.values) checkCmd(out.command.replace('{value}', v), 'command');
+    for (const v of out.values) checkCmd(out.command.split('{value}').join(v), 'command');
+    if (c.type === 'choice' || c.type === 'drag') {
+      const icons = Array.isArray(c.icons) ? c.icons.map((x) => (isStr(x) ? icon(x, '') : '')) : [];
+      if (icons.length && icons.length !== values.length) warn(`${c.type}: az icons hossza (${icons.length}) eltér az értékekétől`);
+      if (icons.some(Boolean)) out.icons = values.map((_, i) => icons[i] || '');
+    }
+    if (['tapcount', 'drag', 'crank'].includes(c.type)) out.icon = icon(c.icon, { tapcount: '👆', drag: '💰', crank: '⚙️' }[c.type]);
+  }
+  if (c.type !== 'toggle') {
+    // a parancsnak meg kell neveznie a vezérlőt (a címke egy szavának tövével)
+    const stems = label.toLocaleLowerCase('hu').split(/[^0-9a-záéíóöőúüű]+/i).filter((w) => w.length >= 3).map((w) => w.slice(0, Math.min(4, w.length)));
+    const texts = commandTexts(out).map((t) => t.text.toLocaleLowerCase('hu'));
+    if (stems.length && !texts.every((t) => stems.some((st) => t.includes(st)))) warn(`a parancs nem nevezi meg a vezérlőt (címke: "${label}")`);
   }
   return out;
 }
 
 /** Minden lehetséges parancsszöveg (bot-ok és egyediség-ellenőrzés számára). */
 function commandTexts(c) {
-  if (c.type === 'button') return [{ text: c.command, value: null }];
   if (c.type === 'toggle') return [{ text: c.on, value: true }, { text: c.off, value: false }];
+  if (!c.values) return [{ text: c.command, value: null }];
   return c.values.map((v, i) => ({ text: c.command.split('{value}').join(v), value: i }));
 }
 
@@ -172,4 +255,4 @@ function loadContent(dir) {
   return { controls, events, texts, problems };
 }
 
-module.exports = { loadContent, normalizeControls, normalizeEvents, normalizeTexts, commandTexts, CONTROL_TYPES, EVENT_TYPES, LIMITS, DEFAULT_TEXTS, DEFAULT_EVENTS };
+module.exports = { loadContent, normalizeControls, normalizeEvents, normalizeTexts, commandTexts, isMomentary, CONTROL_TYPES, MOMENTARY_TYPES, VALUE_TYPES, SWIPE_DIRS, TYPE_TIME_BONUS, EVENT_TYPES, LIMITS, DEFAULT_TEXTS, DEFAULT_EVENTS };

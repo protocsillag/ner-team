@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const { Game, MAX_PLAYERS, cleanName, LOBBY_GRACE_MS, EVENT_DEFS } = require('../src/game');
-const { loadContent } = require('../src/content');
+const { loadContent, isMomentary, normalizeControls, commandTexts, TYPE_TIME_BONUS } = require('../src/content');
 
 const seed = loadContent(path.join(__dirname, '..', 'content'));
 const long = loadContent(path.join(__dirname, 'fixtures', 'long'));
@@ -18,11 +18,19 @@ function mkGame(n, { content = long, options = {}, seedN = 1 } = {}) {
   return { g, ps };
 }
 
+/** Amit a kliens a mozdulat végén küld egy adott célértékhez (index → darabszám / kód / irány). */
+function performed(c, value) {
+  if (c.type === 'tapcount' || c.type === 'crank') return Number(c.values[value]);
+  if (c.type === 'keypad') return c.values[value].replace(/[^0-9]/g, '');
+  if (c.type === 'swipe' && !c.values) return 0;
+  return value;
+}
+
 /** Teljesíti az adott játékos parancsát a megfelelő játékos nevében. */
 function solve(g, p, now) {
   const cmd = p.command;
   const ownerId = g.owner.get(cmd.controlId);
-  return g.action(ownerId, cmd.controlId, cmd.value, now);
+  return g.action(ownerId, cmd.controlId, performed(g.controlsById.get(cmd.controlId), cmd.value), now);
 }
 
 test('névtisztítás', () => {
@@ -123,15 +131,16 @@ test('a parancs soha nem kéri a már beállított állapotot, és nincs két pa
         assert.ok(!targets.has(cmd.controlId), 'egyedi célvezérlő');
         targets.add(cmd.controlId);
         const c = g.controlsById.get(cmd.controlId);
-        if (c.type !== 'button') assert.notEqual(g.controlState.get(c.id), cmd.value, 'nem a jelenlegi állapotot kéri');
+        if (!isMomentary(c)) assert.notEqual(g.controlState.get(c.id), cmd.value, 'nem a jelenlegi állapotot kéri');
+        else assert.equal(g.controlState.get(c.id), null, 'pillanatnyi vezérlőnek nincs állapota');
         assert.ok(g.owner.has(cmd.controlId), 'kiosztott vezérlőre vonatkozik');
       }
       // véletlenszerű "rossz" mozdulatok + egy helyes
       const p = ps[k % ps.length];
       const id = p.panel[k % p.panel.length];
       const c = g.controlsById.get(id);
-      const v = c.type === 'toggle' ? !g.controlState.get(id) : c.values ? (g.controlState.get(id) + 1) % c.values.length : null;
-      g.action(p.id, id, v, now);
+      const v = c.type === 'toggle' ? !g.controlState.get(id) : (c.type === 'dial' || c.type === 'slider') ? (g.controlState.get(id) + 1) % c.values.length : c.values ? performed(c, k % c.values.length) : performed(c, null);
+      assert.equal(g.action(p.id, id, v, now).ok, true);
       if (g.state !== 'playing') break;
       const q = ps[(k * 7) % ps.length];
       if (q.command) solve(g, q, now);
@@ -200,12 +209,14 @@ test('időtúllépés: életerő csökken, új parancs; 0-nál játék vége; ú
   const { g, ps } = mkGame(2, { options: { timeoutDamage: 30 } });
   g.start(0);
   const exp = ps[0].command.expiresAt;
+  ps[1].command.expiresAt = exp; // típustól függően eltérhet a parancsidő
   g.tick(exp - 1);
   assert.equal(g.health, 100);
   g.tick(exp);
   assert.equal(g.health, 40, 'két játékos parancsa egyszerre jár le');
   assert.equal(g.stats.failed, 2);
   assert.ok(ps[0].command && ps[0].command.expiresAt > exp);
+  ps[1].command.expiresAt = ps[0].command.expiresAt;
   g.tick(ps[0].command.expiresAt);
   assert.equal(g.health, 0);
   assert.equal(g.state, 'gameover');
@@ -327,4 +338,169 @@ test('szintváltáskor lecsatlakozott, majd visszatérő játékos szabad vezér
   const all = ps.flatMap((p) => p.panel);
   assert.equal(new Set(all).size, all.length);
   assert.ok(ps[2].command);
+});
+
+
+// ---------- új vezérlőtípusok ----------
+const NEW_TYPES = normalizeControls([
+  { id: 'ch', type: 'choice', label: 'Matolcsy', layout: 'map', values: ['Vas', 'Zala', 'Pest', 'Szabolcs', 'Békés'], command: 'Bújtasd el Matolcsyt {value} megyében!' },
+  { id: 'ho', type: 'hold', label: 'Milliárdok', command: 'Ásd el a milliárdokat!', ms: 2000, icon: '⛏️' },
+  { id: 'sw', type: 'swipe', label: 'CEU', dirs: ['left', 'right'], values: ['Bécsbe', 'Budapestre'], command: 'Költöztesd a CEU-t {value}!' },
+  { id: 'sw1', type: 'swipe', label: 'Eresz', dirs: ['down'], command: 'Mássz le az ereszen!' },
+  { id: 'tc', type: 'tapcount', label: 'Tender', values: ['2', '3', '4', '5'], command: 'Írj ki {value} tendert!' },
+  { id: 'dr', type: 'drag', label: 'Cégeladás', values: ['Tiborcz', 'Mészáros', 'Szíjj'], command: 'Add el a cégedet neki: {value}!' },
+  { id: 'si', type: 'sign', label: 'Státusztörvény', command: 'Írd alá a státusztörvényt!' },
+  { id: 'cr', type: 'crank', label: 'Kisvasút', values: ['1', '2', '3'], command: 'Hajtsd a kisvasutat: {value} kör!' },
+  { id: 'kp', type: 'keypad', label: 'Belgrádi vasút', values: ['3-1-4', '2-6-5'], command: 'Titkosítsd a belgrádi vasutat: {value}!' },
+  { id: 'bt', type: 'button', label: 'Gomb', command: 'Nyomd a gombot!' },
+  { id: 'tg', type: 'toggle', label: 'Kapcsoló', on: 'Kapcsoló be!', off: 'Kapcsoló ki!' },
+  { id: 'di', type: 'dial', label: 'Tekerő', values: ['a', 'b', 'c'], command: 'Tekerő: {value}!' },
+], []);
+const newContent = { ...long, controls: NEW_TYPES };
+const T = (id) => NEW_TYPES.find((c) => c.id === id);
+
+function mkNew(n = 2, options = {}) {
+  const { g, ps } = mkGame(n, { content: newContent, options: { panelSizes: [6], ...options } });
+  g.start(0);
+  return { g, ps };
+}
+
+test('új típusok: minden normalizálva, pillanatnyi típusok állapota null', () => {
+  assert.equal(NEW_TYPES.length, 12);
+  const { g } = mkNew(2);
+  for (const c of NEW_TYPES) {
+    const st = g.controlState.get(c.id);
+    if (isMomentary(c)) assert.equal(st, null, c.id);
+    else assert.notEqual(st, null, c.id);
+  }
+});
+
+test('új típusok: parancsgenerálás – szöveg, érték, többletidő', () => {
+  const { g, ps } = mkNew(2);
+  for (const c of NEW_TYPES) {
+    for (let k = 0; k < 8; k++) {
+      const cmd = g.forceCommand(ps[0].id, c.id, k % (c.values ? c.values.length : 1), 100);
+      assert.ok(cmd, c.id);
+      assert.ok(commandTexts(c).some((t) => t.text === cmd.text && t.value === cmd.value), `${c.id}: "${cmd.text}" a lehetséges parancsok között`);
+      assert.ok(!cmd.text.includes('{value}'));
+      assert.equal(cmd.duration, g.cmdDuration(g.level, c.type));
+      const bonus = TYPE_TIME_BONUS[c.type] || 0;
+      assert.equal(cmd.duration, 12000 + bonus, c.id + ' időtartam');
+    }
+  }
+  assert.ok(g.cmdDuration(1, 'hold') - g.cmdDuration(1, 'button') >= 2000, 'tartás +2 mp');
+  assert.ok(g.cmdDuration(1, 'crank') - g.cmdDuration(1, 'button') >= 2000, 'tekerés +2 mp');
+  assert.ok(g.cmdDuration(1, 'sign') - g.cmdDuration(1, 'button') >= 2000, 'aláírás +2 mp');
+  // véletlen parancsok: egy vezérlőre csak egy parancs, értékek a tartományban
+  const seen = new Map();
+  for (let k = 0; k < 400; k++) {
+    for (const p of ps) {
+      const cmd = p.command;
+      const c = g.controlsById.get(cmd.controlId);
+      if (c.values) { assert.ok(Number.isInteger(cmd.value) && cmd.value >= 0 && cmd.value < c.values.length); }
+      seen.set(c.id + ':' + cmd.value, true);
+    }
+    assert.notEqual(ps[0].command.controlId, ps[1].command.controlId, 'nincs két parancs ugyanarra a vezérlőre');
+    solve(g, ps[k % 2], k);
+    if (g.state !== 'playing') g.forceContinue(k);
+  }
+  for (const id of ['ch', 'tc', 'dr', 'kp', 'sw']) {
+    const c = T(id);
+    const vals = c.values.map((_, i) => seen.has(id + ':' + i)).filter(Boolean).length;
+    assert.ok(vals >= 2, `${id}: különböző értékeket kér (${vals})`);
+  }
+});
+
+test('új típusok: helyes mozdulat teljesít, rossz érték nem (és "rossz!" jelzést kap)', () => {
+  const { g, ps } = mkNew(2);
+  const fx = [];
+  g.on('fx', (e) => fx.push(e));
+  const owner = (id) => g.owner.get(id);
+  const cases = [
+    ['ch', 3, 1, 3],
+    ['sw', 0, 1, 0],
+    ['tc', 2, 3, 4], // index 2 = "4" → 4 koppintás; 3 koppintás rossz
+    ['dr', 1, 0, 1],
+    ['cr', 2, 2, 3],
+    ['kp', 1, '314', '265'],
+  ];
+  for (const [id, idx, wrong, right] of cases) {
+    const cmd = g.forceCommand(ps[0].id, id, idx, 10);
+    const prog = g.progress;
+    fx.length = 0;
+    const r1 = g.action(owner(id), id, wrong, 11);
+    assert.equal(r1.ok, true, id + ': rossz érték is érvényes mozdulat');
+    assert.equal(r1.matched, false, id + ': rossz érték nem teljesít');
+    assert.equal(ps[0].command.id, cmd.id, id + ': a parancs marad');
+    assert.equal(g.progress, prog);
+    assert.ok(fx.some((e) => e.kind === 'miss' && e.controlId === id && e.playerId === owner(id)), id + ': miss jelzés');
+    const r2 = g.action(owner(id), id, right, 12);
+    assert.equal(r2.matched, true, id + ': helyes érték teljesít');
+    assert.equal(g.progress, prog + 1);
+    assert.notEqual(ps[0].command.id, cmd.id);
+    assert.equal(g.controlState.get(id), null, id + ': nincs tartós állapot');
+  }
+  // érték nélküli pillanatnyi típusok
+  for (const id of ['ho', 'si', 'sw1', 'bt']) {
+    g.forceCommand(ps[1].id, id, null, 20);
+    const prog = g.progress;
+    assert.equal(g.action(owner(id), id, id === 'sw1' ? 0 : null, 21).matched, true, id);
+    assert.equal(g.progress, prog + 1);
+  }
+  // ugyanaz a mozdulat újra (nincs parancs) → nem teljesít, de nem is hiba
+  assert.equal(g.action(owner('ho'), 'ho', null, 22).matched, false);
+});
+
+test('új típusok: érvénytelen értékek elutasítva', () => {
+  const { g } = mkNew(2);
+  const o = (id) => g.owner.get(id);
+  const bad = {
+    ch: [5, -1, 'abc', null, true, 1.5],
+    sw: [2, null, 'left'],
+    sw1: [1, 'down'],
+    tc: [0, -2, 'x', null, 1.5, 999],
+    dr: [3, null, '1x'],
+    cr: [0, null, 'kör'],
+    kp: [314, null, '', 'abc', '1234567890'],
+    tg: ['igen', 1],
+    di: [7, 'b'],
+  };
+  for (const [id, vals] of Object.entries(bad)) {
+    for (const v of vals) assert.equal(g.action(o(id), id, v, 1).ok, false, `${id}: ${JSON.stringify(v)} elutasítva`);
+  }
+  // nem létező darabszám/kód: érvényes mozdulat, de egyik opció sem
+  assert.equal(g.action(o('tc'), 'tc', 6, 1).ok, true);
+  assert.equal(g.action(o('kp'), 'kp', '111', 1).ok, true);
+});
+
+test('pillanatnyi vezérlő: ugyanazt az értéket nem kéri kétszer egymás után', () => {
+  const { g, ps } = mkNew(2);
+  const c = T('ch');
+  let last = null;
+  for (let k = 0; k < 30; k++) {
+    const cmd = g.issueCommand(ps[0], k);
+    if (!cmd || cmd.controlId !== 'ch') { g.lastValue.set('ch', last); continue; }
+    if (last != null) assert.notEqual(cmd.value, last);
+    last = cmd.value;
+    assert.ok(cmd.value >= 0 && cmd.value < c.values.length);
+  }
+});
+
+test('teszt-segédek: forcePanel cserél, forceCommand nem duplikál', () => {
+  const { g, ps } = mkGame(3, { options: { panelSizes: [4] } });
+  g.start(0);
+  const target = ps[1].panel[0];
+  const mine = ps[0].panel[0];
+  g.forcePanel(ps[0].id, [target], 1);
+  assert.equal(ps[0].panel[0], target);
+  assert.ok(ps[1].panel.includes(mine), 'a kiszorított vezérlő a másik játékoshoz kerül');
+  assert.equal(g.owner.get(target), ps[0].id);
+  const all = ps.flatMap((p) => p.panel);
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(ps.every((p) => p.panel.length === 4));
+  const cmd = g.forceCommand(ps[2].id, target, null, 2);
+  assert.equal(ps[2].command.controlId, target);
+  assert.ok(cmd);
+  const targets = g.connectedPlayers.map((p) => p.command && p.command.controlId);
+  assert.equal(targets.filter((t) => t === target).length, 1);
 });
