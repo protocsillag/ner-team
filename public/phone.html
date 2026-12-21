@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b2030">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>NER-team – játékos</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/common.css">
+<link rel="stylesheet" href="/css/phone.css">
+</head>
+<body class="phone">
+<div class="tricolor"></div>
+<main id="app">
+
+  <!-- Belépés -->
+  <section id="scr-join" class="screen active" data-screen="join">
+    <div class="join-box poster">
+      <div class="stamp">HIVATALOS</div>
+      <h1 class="logo" data-text="title">NER-team</h1>
+      <p class="sub" data-text="subtitle">Rontsd el Magyarországot – csapatban!</p>
+      <form id="join-form" autocomplete="off">
+        <label for="name" class="lbl">Neved (becenév)</label>
+        <input id="name" name="name" maxlength="16" placeholder="pl. Fecó" autocomplete="off" autocapitalize="words" enterkeyhint="go" required>
+        <button id="join-btn" class="big-btn orange" type="submit">Belépek a csapatba</button>
+      </form>
+      <button id="motion-btn" class="small-btn hidden" type="button">Rázásérzékelő engedélyezése</button>
+      <p id="join-error" class="error" role="alert"></p>
+      <p class="hint" data-text="intro"></p>
+    </div>
+  </section>
+
+  <!-- Lobbi -->
+  <section id="scr-lobby" class="screen" data-screen="lobby">
+    <div class="poster lobby-box">
+      <h2>Szia, <span id="lobby-name"></span>!</h2>
+      <p class="sub">Bent vagy a csapatban. Várjuk, hogy a kivetítőnél elindítsák a játékot.</p>
+      <ul id="lobby-players" class="chips"></ul>
+      <p class="count"><span id="lobby-count">0</span> / 10 játékos</p>
+      <div class="howto">
+        <h3>Hogyan kell játszani?</h3>
+        <ol>
+          <li>Fent látod a <b>parancsodat</b>. Kiabáld be a többieknek!</li>
+          <li>Akinek a pultján ott a vezérlő, az hajtja végre.</li>
+          <li>Ha a saját pultodon van, csináld meg te!</li>
+          <li>Katasztrófáknál: <b>rázd</b> meg a telefont, vagy <b>töröld le</b> a vizet.</li>
+        </ol>
+      </div>
+      <button id="leave-btn" class="small-btn" type="button">Kilépés</button>
+    </div>
+  </section>
+
+  <!-- Játék -->
+  <section id="scr-play" class="screen" data-screen="play">
+    <header class="hud">
+      <div class="hud-level"><span id="hud-level">1</span>. szint</div>
+      <div class="hud-bars">
+        <div class="mini-bar health"><i id="hud-health"></i><span id="hud-health-label">Kétharmad</span></div>
+        <div class="mini-bar progress"><i id="hud-progress"></i><span id="hud-progress-label">0/0</span></div>
+      </div>
+      <button id="mute-btn" class="mute-btn" type="button" aria-label="Némítás">🔊</button>
+    </header>
+    <div id="cmd" class="cmd">
+      <div class="cmd-text-wrap"><div id="cmd-text" class="cmd-text">…</div></div>
+      <div class="cmd-timer"><i id="cmd-timer"></i></div>
+    </div>
+    <div id="panel-wrap" class="panel-wrap">
+      <div id="panel" class="panel"></div>
+      <div id="ov-osszefogas" class="overlay ov-osszefogas hidden">
+        <div class="ov-signs"></div>
+        <div class="ov-title-box">
+          <div class="ov-title"></div>
+          <div class="ov-sub"></div>
+          <div class="ov-meter"><i></i></div>
+          <div class="ov-hint">Nincs rázásérzékelő? Kopogtass gyorsan a képernyőre!</div>
+        </div>
+      </div>
+      <div id="ov-eu" class="overlay ov-eu hidden">
+        <div class="eu-stars"></div>
+        <div class="ov-title-box eu-box">
+          <div class="ov-title"></div>
+          <div class="ov-sub"></div>
+          <div class="eu-caption"></div>
+          <div class="ov-meter"><i></i></div>
+        </div>
+      </div>
+      <div id="ov-tisza" class="overlay ov-tisza hidden">
+        <canvas></canvas>
+        <div class="ov-title-box tisza-box">
+          <div class="ov-title"></div>
+          <div class="ov-sub"></div>
+          <div class="ov-meter"><i></i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Szintek között -->
+  <section id="scr-inter" class="screen" data-screen="inter">
+    <div class="poster inter-box">
+      <div class="stamp green">TELJESÍTVE</div>
+      <h2><span id="inter-level">1</span>. szint kész!</h2>
+      <p id="inter-msg" class="big-quote"></p>
+      <p class="sub">Új pult, új botrányok. Ha mindenki kész, jön a következő szint.</p>
+      <button id="ready-btn" class="big-btn orange" type="button">Kész</button>
+      <ul id="inter-players" class="chips"></ul>
+    </div>
+  </section>
+
+  <!-- Vége -->
+  <section id="scr-over" class="screen" data-screen="over">
+    <div class="poster over-box">
+      <div class="stamp red">VÉGE</div>
+      <h2>Elfogyott a <span class="health-name">Kétharmad</span>!</h2>
+      <p id="over-msg" class="big-quote"></p>
+      <div class="over-level">Elért szint: <b id="over-level">1</b></div>
+      <table class="stats">
+        <tr><td>Végrehajtott parancsok (csapat)</td><td id="over-done">0</td></tr>
+        <tr><td>Elszalasztott parancsok</td><td id="over-failed">0</td></tr>
+        <tr><td>Te hajtottál végre</td><td id="over-mine">0</td></tr>
+        <tr><td>Elhárított katasztrófák</td><td id="over-cleared">0</td></tr>
+      </table>
+      <button id="newgame-btn" class="big-btn orange" type="button">Új játék</button>
+    </div>
+  </section>
+
+  <!-- Üzenet / hiba -->
+  <section id="scr-msg" class="screen" data-screen="msg">
+    <div class="poster">
+      <h2 id="msg-title">Hoppá!</h2>
+      <p id="msg-text" class="sub"></p>
+      <button id="msg-btn" class="big-btn orange" type="button">Újra</button>
+    </div>
+  </section>
+</main>
+<div id="conn" class="conn hidden">Kapcsolódás a szerverhez…</div>
+<div id="flash" class="flash"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/sound.js"></script>
+<script src="/js/fit.js"></script>
+<script src="/js/controls.js"></script>
+<script src="/js/disasters.js"></script>
+<script src="/js/phone.js"></script>
+</body>
+</html>

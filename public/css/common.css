@@ -1,0 +1,108 @@
+/* NER-team – közös stílusok (plakát-esztétika, trikolór, Fidesz-narancs) */
+:root {
+  --red: #cd2a3e;
+  --white: #ffffff;
+  --green: #436f4d;
+  --orange: #fd8100;
+  --orange-dark: #b55a00;
+  --ink: #14161c;
+  --paper: #f4ecd8;
+  --paper-dark: #e3d6b8;
+  --navy: #1b2030;
+  --metal: #343b4b;
+  --metal-light: #4a5368;
+  --eu: #1f4fbf;
+  --font-display: "Arial Black", "Arial Bold", "Helvetica Neue", Roboto, system-ui, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--navy);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.hidden { display: none !important; }
+.tricolor { height: 6px; background: linear-gradient(90deg, var(--red) 0 33.33%, var(--white) 33.33% 66.66%, var(--green) 66.66% 100%); flex: none; }
+.logo {
+  font-family: var(--font-display); font-weight: 900;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--ink);
+  line-height: 0.95;
+}
+.logo .ner, .ner { color: var(--orange); }
+.poster {
+  background:
+    radial-gradient(circle at 20% 10%, rgba(255,255,255,0.5), transparent 40%),
+    repeating-linear-gradient(0deg, rgba(0,0,0,0.015) 0 2px, transparent 2px 4px),
+    var(--paper);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 0 0 3px var(--ink), inset 0 0 0 7px var(--paper), inset 0 0 0 9px var(--red);
+  position: relative;
+}
+.stamp {
+  position: absolute;
+  top: 14px; right: 12px;
+  transform: rotate(8deg);
+  border: 3px solid var(--red);
+  color: var(--red);
+  font-family: var(--font-display); font-weight: 900;
+  font-weight: 900;
+  font-size: 13px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+.stamp.green { border-color: var(--green); color: var(--green); }
+.stamp.red { border-color: var(--red); color: var(--red); }
+.big-btn {
+  display: block;
+  width: 100%;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-family: var(--font-display); font-weight: 900;
+  font-weight: 900;
+  font-size: 20px;
+  color: var(--ink);
+  background: var(--paper-dark);
+  box-shadow: 0 6px 0 var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.05s, box-shadow 0.05s;
+}
+.big-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+.big-btn.orange { background: linear-gradient(#ff9a2e, var(--orange)); color: #1a0d00; }
+.big-btn:disabled { background: #b9b2a2; color: #5b574f; cursor: default; }
+.small-btn {
+  border: 2px solid var(--ink);
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  background: var(--white);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-weight: 700;
+  font-size: 15px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip.me { background: var(--orange); }
+.chip.off { opacity: 0.45; text-decoration: line-through; }
+.chip.ready { background: #bfe3c6; border-color: var(--green); }
+.error { color: var(--red); font-weight: 700; min-height: 1.2em; margin: 8px 0 0; }

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NER-team – kivetítő</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/common.css">
+<link rel="stylesheet" href="/css/host.css">
+</head>
+<body class="host">
+<div class="tricolor"></div>
+<main id="host">
+
+  <!-- Lobbi -->
+  <section id="h-lobby" class="hscreen active" data-screen="lobby">
+    <div class="lobby-grid">
+      <div class="poster title-card">
+        <div class="stamp">HIVATALOS</div>
+        <div class="kicker">Nemzeti Együttműködési Rendszer bemutatja</div>
+        <h1 class="logo huge" data-text="title">NER-team</h1>
+        <p class="tagline" data-text="subtitle">Rontsd el Magyarországot – csapatban!</p>
+        <p class="intro" data-text="intro"></p>
+        <h2 class="players-h">Csapat: <span id="h-count">0</span> / <span id="h-max">10</span></h2>
+        <ul id="h-players" class="chips big"></ul>
+        <p id="h-empty" class="empty">Még senki sincs itt. Olvasd be a QR-kódot a telefonoddal!</p>
+        <button id="h-start" class="big-btn orange" type="button" disabled>Indítás</button>
+        <p id="h-start-note" class="note">Legalább 2 játékos kell (legfeljebb 10).</p>
+      </div>
+      <div class="qr-card">
+        <div class="qr-frame"><img id="h-qr" src="/qr.svg" alt="QR-kód a csatlakozáshoz"></div>
+        <div class="qr-label">Olvasd be, és csatlakozz!</div>
+        <div id="h-url" class="url"></div>
+        <div class="qr-help">Ugyanazon a Wi-Fi-hálózaton kell lennetek.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Játék -->
+  <section id="h-play" class="hscreen" data-screen="play">
+    <header class="h-top">
+      <div class="h-brand logo" data-text="title">NER-team</div>
+      <div class="h-level"><span id="h-level">1</span>. szint</div>
+      <div class="h-bars">
+        <div class="bar health"><i id="h-health"></i><span><b id="h-health-name">Kétharmad</b> <span id="h-health-val">100%</span></span></div>
+        <div class="bar progress"><i id="h-progress"></i><span><b>Haladás</b> <span id="h-progress-val">0 / 0</span></span></div>
+      </div>
+      <div class="h-mini-qr"><img src="/qr.svg" alt="QR"></div>
+    </header>
+    <div class="h-main">
+      <ul id="h-board" class="board"></ul>
+      <aside class="feed-card">
+        <h3>Hírfolyam</h3>
+        <ul id="h-feed" class="feed"></ul>
+        <h3>Statisztika</h3>
+        <table class="hstats">
+          <tr><td>Végrehajtott parancsok</td><td id="hs-done">0</td></tr>
+          <tr><td>Elszalasztott parancsok</td><td id="hs-failed">0</td></tr>
+          <tr><td>Katasztrófák</td><td id="hs-events">0</td></tr>
+          <tr><td>Elhárítva</td><td id="hs-cleared">0</td></tr>
+        </table>
+      </aside>
+    </div>
+    <div id="h-alert" class="h-alert hidden"></div>
+  </section>
+
+  <!-- Szintek között -->
+  <section id="h-inter" class="hscreen" data-screen="inter">
+    <div class="poster center-card">
+      <div class="stamp green">TELJESÍTVE</div>
+      <h1 class="logo"><span id="hi-level">1</span>. szint teljesítve!</h1>
+      <p id="hi-msg" class="quote"></p>
+      <p class="note">Mindenki nyomja meg a telefonján a „Kész” gombot!</p>
+      <ul id="hi-players" class="chips big"></ul>
+      <button id="h-continue" class="big-btn" type="button">Tovább (mindenki nevében)</button>
+    </div>
+  </section>
+
+  <!-- Vége -->
+  <section id="h-over" class="hscreen" data-screen="over">
+    <div class="poster center-card">
+      <div class="stamp red">VÉGE</div>
+      <h1 class="logo">Elfogyott a <span class="health-name">Kétharmad</span>!</h1>
+      <p id="ho-msg" class="quote"></p>
+      <div class="over-row">
+        <div class="big-num"><b id="ho-level">1</b><span>elért szint</span></div>
+        <div class="big-num"><b id="ho-done">0</b><span>végrehajtott parancs</span></div>
+        <div class="big-num"><b id="ho-cleared">0</b><span>elhárított katasztrófa</span></div>
+        <div class="big-num"><b id="ho-time">0:00</b><span>játékidő</span></div>
+      </div>
+      <h3>Toplista</h3>
+      <ol id="ho-rank" class="rank"></ol>
+      <button id="h-newgame" class="big-btn orange" type="button">Új játék</button>
+    </div>
+  </section>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/host.js"></script>
+</body>
+</html>
