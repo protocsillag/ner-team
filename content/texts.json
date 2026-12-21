@@ -1,17 +1,43 @@
 {
-  "title": "NER-team",
-  "subtitle": "Rontsd el Magyarországot – csapatban!",
-  "intro": "Kiabáld be a csapatnak a parancsodat, mielőtt lejár az idő! A kezelőszervek a többiek telefonján vannak.",
-  "healthName": "Kétharmad",
+  "gameTitle": "NER-team",
+  "gameSubtitle": "Együtt, egy csapatként tesszük tönkre az országot!",
+  "tagline": "Kiáltsd a parancsot, mielőtt kifut az idő – a kétharmad nem véd meg örökké!",
+  "healthBarName": "Kétharmad",
+  "healthBarAlt": "Közpénz",
+  "lobby": {
+    "joinTitle": "Csatlakozz a NER-hez!",
+    "scanQr": "Olvasd be a QR-kódot a telefonoddal (ugyanazon a Wi-Fin)!",
+    "waitingForPlayers": "Várjuk a haverokat…",
+    "playersCount": "{n}/10 NER-lovag",
+    "minPlayers": "Legalább 2 játékos kell a lopáshoz.",
+    "start": "Indulhat a mutyi!",
+    "namePrompt": "Hogy hívnak, lovag?",
+    "ready": "Készen állok!"
+  },
+  "intro": "Üdv a NER-teamben! Minden játékos telefonján egy kormányzati vezérlőpult van tekerőkkel, kapcsolókkal és gombokkal. A képernyőd tetején megjelenik egy utasítás – például „Ásd el a milliárdokat!” –, de a hozzá tartozó kezelőszerv valószínűleg NEM a te pultodon van, hanem valamelyik cimboráédon. Kiabáld be hangosan a parancsot, és ha a saját pultodon hallod a sajátodat, gyorsan teljesítsd! Ha lejár egy utasítás ideje, fogy a Kétharmad; ha elfogy, vége a rendszernek. Közben figyelj: jöhet ellenzéki összefogás (rázd meg a telefont!), EU jogállamisági eljárás (minden lelassul) és áradhat a Tisza is (töröld le a képernyőt!). Szintről szintre gyorsabb lesz a tempó – hajrá, a haza nem eladó, csak bérbe adható!",
   "levelUp": [
-    "Gratulálunk! A közpénz sikeresen magánpénzzé vált.",
-    "A Kormányinfó szerint minden rendben van. Haladunk tovább!",
-    "Újabb kiemelt beruházás: a fociakadémia kapott egy második stadiont.",
-    "Brüsszel aggódik. Ez jó jel. Következő szint!"
+    "Szint teljesítve: újabb kétharmad!",
+    "Gratulálunk, megnyerted a közbeszerzést!",
+    "A tender kiírva, a nyertes már ismert. Tovább!",
+    "Mészáros Lőrinc okosabb lett, mint Zuckerberg. Jöhet a következő szint!",
+    "Új stadion épült – nézők nélkül. Szint kész!",
+    "Felcsúti kisvasút: 0 utas, 100% siker!",
+    "A konzultáció eredménye: 98%-ban egyetértesz magaddal!",
+    "Brüsszel tombol, a kassza tele. Irány a következő szint!"
   ],
   "gameOver": [
-    "Elfogyott a kétharmad. Itt az ideje egy új nemzeti konzultációnak.",
-    "A rendszer összeomlott. Hivatalos magyarázat: Soros György.",
-    "Vége a dalnak – a Kormányinfó holnap mindent megmagyaráz."
-  ]
+    "Elfogyott a kétharmad. Vége a rendszernek!",
+    "Április 12. – a nép döntött. Game over!",
+    "Az NVVH már kopogtat. Ássátok ki a milliárdokat!",
+    "Megnyitották a Karmelitát. Mindenki látta az arany vécét.",
+    "Lekapcsolták a Vonatinfót, de a késésetek így is kiderült."
+  ],
+  "commandTimeout": "Késtél! Fogy a kétharmad!",
+  "commandSuccess": "Kipipálva! Mehet a lóvé!",
+  "wrongAction": "Ezt nem kérte senki… de azért elszámoljuk.",
+  "eventEndedGeneric": "Megúsztuk. Megint.",
+  "levelLabel": "{n}. ciklus",
+  "scoreLabel": "Ellopott milliárdok",
+  "playAgain": "Még egy ciklus!",
+  "backToLobby": "Vissza a Karmelitába"
 }

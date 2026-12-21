@@ -1,17 +1,78 @@
 {
   "osszefogas": {
     "title": "Ellenzéki összefogás!",
-    "subtitle": "Rázd meg a telefont, hogy szétessen!",
-    "slogans": ["Elég volt!", "Közös jelölt!", "Szabad sajtót!", "Mondjon le!", "Elő-választás", "Tüntetés 18h", "Fogjunk össze!", "Független média"]
+    "subtitle": "Rázd meg a telefont, hogy szétessenek!",
+    "hint": "Minél erősebben rázod, annál gyorsabban veszekednek össze.",
+    "slogans": [
+      "Mocskos Fidesz!",
+      "Elég volt!",
+      "Lopott pénzt vissza!",
+      "Nem félünk!",
+      "Szabad sajtót!",
+      "Tiszta lappal!",
+      "Itt a vége!",
+      "Ria, ria, Hungária!",
+      "Közös jelölt!",
+      "Előválasztás!"
+    ],
+    "names": [
+      "Magyar Péter",
+      "Karácsony Gergely",
+      "Márki-Zay Péter",
+      "Hadházy Ákos",
+      "Vitézy Dávid",
+      "Kétfarkú Kutya Párt",
+      "Gyurcsány Ferenc"
+    ],
+    "cleared": "Szétvesztek! Az összefogás megint széthullott."
   },
   "eu_eljaras": {
-    "title": "EU jogállamisági eljárás",
-    "subtitle": "Minden mozdulat lelassul…",
-    "captions": ["Forrás felfüggesztve", "Kondicionalitás", "7-es cikk", "Befagyasztva", "OLAF-vizsgálat"]
+    "title": "EU jogállamisági eljárás!",
+    "subtitle": "Az uniós pénzek befagytak – minden lassabban megy!",
+    "captions": [
+      "Uniós források felfüggesztve",
+      "Feltételességi mechanizmus aktiválva",
+      "A 7. cikk szerinti eljárás folyamatban",
+      "Az OLAF vizsgálódik",
+      "Kérjük, csatolja a 47/B. nyomtatványt"
+    ],
+    "cleared": "Felszabadítottak pár milliárdot. Mehet tovább a buli!"
   },
   "tisza": {
     "title": "Árad a Tisza!",
-    "subtitle": "Vizes a pult – töröld le az ujjaddal!",
-    "captions": ["Vízszint: kritikus", "Homokzsákokat!", "Gátszakadás"]
-  }
+    "subtitle": "Töröld le a képernyőt!",
+    "captions": [
+      "A Tisza nem áll meg a gátnál",
+      "Elmossa a kétharmadot",
+      "Már a Karmelita lépcsőjét nyaldossa",
+      "Homokzsákot a Várba!"
+    ],
+    "cleared": "Levonult az ár… egyelőre."
+  },
+  "optional_ideas": [
+    {
+      "id": "hangfelvetel",
+      "optional": true,
+      "title": "Kiszivárgott hangfelvétel!",
+      "subtitle": "Takard le a mikrofont – tartsd az ujjad a képernyőn!",
+      "captions": [
+        "Valaki felvette a vacsorát",
+        "Már a Telexnél van",
+        "Ez nem az én hangom, ez MI!"
+      ],
+      "note": "Utalás a kampányidőszak kiszivárogtatott felvételeire; mechanika: a játékos nyomva tartja a kijelzőt, amíg el nem tűnik."
+    },
+    {
+      "id": "direkt36",
+      "optional": true,
+      "title": "Megjelent egy Direkt36-cikk!",
+      "subtitle": "Koppints gyorsan a „Nem olvasom” gombra!",
+      "captions": [
+        "Lelepleződött a jacht",
+        "Kiderült, ki fizette",
+        "Ugye nem olvasod a 444-et?"
+      ],
+      "note": "Utalás Rogán Antal „nem olvasom a 444-et” mondására és az oknyomozó cikkekre; mechanika: gyors koppintás-sorozat."
+    }
+  ]
 }
