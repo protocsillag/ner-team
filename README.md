@@ -16,6 +16,34 @@ Amíg a minijáték fut, a pult nem kezelhető. Egy figyelmes játékos 3–6 mp
 
 > Ez egy humoros, fikciós paródia. Minden grafika, hang és kód saját; nem kapcsolódik semmilyen kereskedelmi játékhoz.
 
+## 🚀 Gyors indítás – puska a laptophoz
+
+Ha már egyszer leklónoztad (pl. `~/Documents/NER-team`), csak ennyi kell:
+
+```bash
+cd ~/Documents/NER-team
+git pull          # legfrissebb verzió (ha volt változás)
+npm install       # csak az első alkalommal, vagy ha a git pull új csomagot hozott
+npm start
+```
+
+1. A laptopon nyisd meg: **http://localhost:3000/** – ez a kivetítő a QR-kóddal (érdemes TV-re tükrözni).
+2. A játékosok **ugyanazon a Wi-Fi-n** beolvassák a QR-kódot a telefonjukkal, és beírják a nevüket.
+3. Ha mindenki bent van (2–10 fő): **Indítás** a kivetítőn. Kiabáljatok!
+4. Leállítás: a terminálban **Ctrl + C**.
+
+Első alkalom egy új gépen (Node.js 20+ kell: https://nodejs.org):
+
+```bash
+cd ~/Documents
+git clone https://github.com/protocsillag/ner-team.git NER-team
+cd NER-team
+npm install
+npm start
+```
+
+Nem tud csatlakozni a telefon? Nézd meg lent a [Ha a telefon nem éri el a laptopot](#ha-a-telefon-nem-éri-el-a-laptopot) részt (tűzfal, vendég Wi-Fi, rossz IP-cím).
+
 ## Képernyőképek
 
 | Kivetítő – lobbi QR-kóddal | Kivetítő – játék közben |
