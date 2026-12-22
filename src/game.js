@@ -25,7 +25,9 @@ const DEFAULT_OPTIONS = {
   cmdTimeScale: 1,
   startHealth: 100,
   timeoutDamage: 8,
-  eventDamage: 5, // ha a takarítható eseményt nem takarítják el időben
+  eventDamage: 5, // ennyit sebez minden telefon, amelyik nem hárítja el időben a katasztrófát
+  eventDamageTeamCap: 25, // nagy csapatnál telefononként kevesebb, hogy egy katasztrófa összesen kb. ennyit vigyen
+  eventBreather: 8000, // két katasztrófa között legalább ennyi szünet (ms)
   levelHeal: 10,
   eventRate: 1, // 0 = nincs véletlen esemény
   firstEventDelay: 15000,
@@ -33,12 +35,13 @@ const DEFAULT_OPTIONS = {
   panelSizes: [4, 5, 6], // 1., 2., 3+. szint
 };
 
-// Mindhárom katasztrófa egy érintéses minijáték a telefonon (táblák lesöprése,
-// mérföldkövek sorrendben, törlés). Aki nem oldja meg időben, sebez.
+// Minden katasztrófa egy érintéses minijáték a telefonon (táblák lesöprése, mérföldkövek
+// sorrendben, törlés, pecsételés). Egyszerre indul minden telefonon; aki nem oldja meg időben, sebez.
 const EVENT_DEFS = {
   osszefogas: { clearable: true, minDur: 11000, maxDur: 15000 },
   eu_eljaras: { clearable: true, minDur: 12000, maxDur: 16000 },
   tisza: { clearable: true, minDur: 11000, maxDur: 15000 },
+  pride: { clearable: true, minDur: 13000, maxDur: 16000 },
 };
 
 function cleanName(name) {
@@ -81,12 +84,15 @@ class Game extends EventEmitter {
     this.lastValue = new Map(); // pillanatnyi vezérlők utoljára kért értéke
     this.owner = new Map(); // controlId -> playerId
     this.nextEventAt = Infinity;
+    this.teamEvent = null; // a mindenkit érintő, éppen futó katasztrófa
+    this.lastEventType = null;
+    this.pausedAt = null; // katasztrófa alatt áll a parancsok órája
     this.feed = [];
     this.message = '';
     this.solo = false;
     this.startedAt = 0;
     this.endedAt = 0;
-    this.stats = { completed: 0, failed: 0, eventsStarted: 0, eventsCleared: 0, eventsFailed: 0, wrong: 0 };
+    this.stats = { completed: 0, failed: 0, disasters: 0, eventsStarted: 0, eventsCleared: 0, eventsFailed: 0, wrong: 0 };
     for (const p of this.players.values()) this.resetPlayer(p);
   }
 
@@ -161,6 +167,7 @@ class Game extends EventEmitter {
       // A lecsatlakozott játékos parancsa szünetel; a rá irányuló parancsokat büntetés nélkül cseréljük.
       p.command = null;
       if (p.event) p.event = null;
+      this.syncPause(now);
       for (const q of this.connectedPlayers) {
         if (q.command && this.owner.get(q.command.controlId) === p.id) this.issueCommand(q, now);
       }
@@ -231,6 +238,7 @@ class Game extends EventEmitter {
     this.target = this.targetFor(level, players.length);
     this.dealPanels(players);
     this.levelStartedAt = now;
+    this.teamEvent = null; this.pausedAt = null;
     this.nextEventAt = this.opts.eventRate > 0 ? now + this.opts.firstEventDelay / this.opts.eventRate : Infinity;
     for (const p of players) { p.ready = false; p.event = null; p.command = null; }
     for (const p of this.shuffle(players)) this.issueCommand(p, now);
@@ -426,6 +434,7 @@ class Game extends EventEmitter {
     this.health = Math.min(this.opts.startHealth, this.health + this.opts.levelHeal);
     this.message = this.pick(this.content.texts.levelUp);
     for (const p of this.players.values()) { p.ready = false; p.command = null; p.event = null; }
+    this.teamEvent = null; this.pausedAt = null;
     this.nextEventAt = Infinity;
     this.log(`${this.level}. szint teljesítve!`, now);
     for (const p of this.connectedPlayers) this.fx(p.id, 'levelup');
@@ -467,6 +476,7 @@ class Game extends EventEmitter {
     this.endedAt = now;
     this.message = this.pick(this.content.texts.gameOver);
     for (const p of this.players.values()) { p.command = null; p.event = null; }
+    this.teamEvent = null; this.pausedAt = null;
     this.nextEventAt = Infinity;
     this.log('Vége a játéknak!', now);
     for (const p of this.connectedPlayers) this.fx(p.id, 'gameover');
@@ -478,40 +488,87 @@ class Game extends EventEmitter {
     return Object.keys(EVENT_DEFS).filter((t) => ev[t]);
   }
 
+  eventDuration(type) {
+    const def = EVENT_DEFS[type];
+    return def.minDur + this.rand(def.maxDur - def.minDur + 1);
+  }
+
+  /** Egy telefon katasztrófája. A játékban a startTeamEvent hívja minden telefonra; magában csak teszthez. */
   startEvent(playerId, type, now = Date.now(), duration) {
     const p = this.players.get(playerId);
     const def = EVENT_DEFS[type];
     if (!p || !def || this.state !== 'playing' || !p.connected || p.event) return null;
-    const dur = duration || def.minDur + this.rand(def.maxDur - def.minDur + 1);
+    const dur = duration || this.eventDuration(type);
     const info = (this.content.events && this.content.events[type]) || {};
     const list = info.slogans || info.captions || [];
     p.event = {
       id: crypto.randomBytes(4).toString('hex'), type, startedAt: now, endsAt: now + dur, duration: dur,
       clearable: def.clearable, title: info.title || type, subtitle: info.subtitle || '',
-      texts: this.shuffle(list).slice(0, 8),
+      cleared: info.cleared || '', texts: this.shuffle(list).slice(0, 8),
     };
     this.stats.eventsStarted++;
     this.fx(p.id, 'event', { type });
+    this.syncPause(now);
     this.changed();
     return p.event;
+  }
+
+  /** Ugyanaz a katasztrófa egyszerre, ugyanannyi időre minden csatlakozott telefonon. */
+  startTeamEvent(type, now = Date.now(), duration) {
+    if (!EVENT_DEFS[type] || this.state !== 'playing' || this.teamEvent) return null;
+    const players = this.connectedPlayers;
+    if (!players.length || players.some((p) => p.event)) return null;
+    const dur = duration || this.eventDuration(type);
+    const info = (this.content.events && this.content.events[type]) || {};
+    this.teamEvent = { type, title: info.title || type, startedAt: now, endsAt: now + dur, duration: dur, playerIds: players.map((p) => p.id), cleared: [], failed: [] };
+    this.lastEventType = type;
+    this.stats.disasters++;
+    for (const p of players) this.startEvent(p.id, type, now, dur);
+    this.log(`${this.teamEvent.title.replace(/[!.]+$/, '')} – mindenkinél!`, now);
+    return this.teamEvent;
+  }
+
+  /** Sebzés telefononként: nagy csapatnál kisebb, különben egyetlen katasztrófa elvinné a fél életerőt. */
+  eventDamageFor(nPlayers) {
+    const o = this.opts;
+    return Math.min(o.eventDamage, Math.max(2, Math.round(o.eventDamageTeamCap / Math.max(1, nPlayers))));
   }
 
   maybeSpawnEvents(now) {
     if (now < this.nextEventAt) return;
     if (!(this.opts.eventRate > 0)) { this.nextEventAt = Infinity; return; }
-    const types = this.availableEventTypes();
-    const free = this.connectedPlayers.filter((p) => !p.event);
-    const rate = this.opts.eventRate;
+    if (this.connectedPlayers.some((p) => p.event)) return; // előbb a mostani érjen véget
+    const all = this.availableEventTypes();
+    const types = all.length > 1 ? all.filter((t) => t !== this.lastEventType) : all;
     const gapBase = Math.max(10, 32 - 4 * (this.level - 1)) * 1000;
-    this.nextEventAt = now + (gapBase * (0.7 + 0.6 * this.rng())) / rate;
-    if (!types.length || !free.length) return;
-    const type = this.pick(types);
-    const maxAffected = Math.max(1, Math.ceil(this.connectedPlayers.length / 3));
-    const k = 1 + this.rand(Math.min(maxAffected, free.length));
-    const victims = this.shuffle(free).slice(0, k);
-    for (const p of victims) this.startEvent(p.id, type, now);
-    const title = (this.content.events[type] && this.content.events[type].title) || type;
-    this.log(`${title} – ${victims.map((v) => v.name).join(', ')}`, now);
+    this.nextEventAt = now + (gapBase * (0.7 + 0.6 * this.rng())) / this.opts.eventRate;
+    if (types.length) this.startTeamEvent(this.pick(types), now);
+  }
+
+  /**
+   * Amíg bármelyik telefonon katasztrófa van, minden parancs órája áll (a parancs vezérlője
+   * a letakart pulton is lehet). A végén a lejáratok a szünet hosszával kitolódnak.
+   */
+  syncPause(now) {
+    const active = this.state === 'playing' && this.connectedPlayers.some((p) => p.event);
+    if (active) { if (this.pausedAt === null) this.pausedAt = now; return; }
+    if (this.pausedAt !== null) {
+      for (const p of this.players.values()) {
+        const c = p.command;
+        if (!c) continue;
+        const shift = now - Math.max(this.pausedAt, c.issuedAt);
+        c.issuedAt += shift; c.expiresAt += shift;
+      }
+      this.pausedAt = null;
+      this.nextEventAt = Math.max(this.nextEventAt, now + this.opts.eventBreather / (this.opts.eventRate || 1));
+    }
+    const te = this.teamEvent;
+    if (te) {
+      const title = te.title.replace(/[!.]+$/, '');
+      const names = te.failed.map((id) => (this.players.get(id) || {}).name).filter(Boolean);
+      this.log(names.length ? `${title}: ${te.cleared.length}/${te.playerIds.length} elhárítva – lemaradt: ${names.join(', ')}` : `${title}: mindenki elhárította!`, now);
+      this.teamEvent = null;
+    }
   }
 
   clearEvent(playerId, eventId, now = Date.now()) {
@@ -521,9 +578,11 @@ class Game extends EventEmitter {
     const title = (p.event.title || p.event.type).replace(/[!.]+$/, '');
     p.event = null;
     p.stats.cleared++;
-    this.log(`${p.name} elhárította: ${title}`, now);
+    if (!this.teamEvent) this.log(`${p.name} elhárította: ${title}`, now);
     this.stats.eventsCleared++;
     this.fx(p.id, 'cleared');
+    if (this.teamEvent) this.teamEvent.cleared.push(p.id);
+    this.syncPause(now);
     this.changed();
     return true;
   }
@@ -541,13 +600,18 @@ class Game extends EventEmitter {
     }
     if (this.state === 'playing') {
       for (const p of this.connectedPlayers) {
+        if (!p.event || now < p.event.endsAt) continue;
+        p.event = null; dirty = true;
+        this.stats.eventsFailed++;
+        if (this.teamEvent) this.teamEvent.failed.push(p.id);
+        this.fx(p.id, 'fail');
+        this.damage(this.eventDamageFor(this.teamEvent ? this.teamEvent.playerIds.length : 1), now);
         if (this.state !== 'playing') break;
-        if (p.event && now >= p.event.endsAt) {
-          if (p.event.clearable) { this.stats.eventsFailed++; this.fx(p.id, 'fail'); this.damage(this.opts.eventDamage, now); }
-          p.event = null; dirty = true;
-        }
+      }
+      if (dirty) this.syncPause(now);
+      for (const p of this.connectedPlayers) {
         if (this.state !== 'playing') break;
-        if (p.command && now >= p.command.expiresAt) {
+        if (p.command && this.pausedAt === null && now >= p.command.expiresAt) {
           this.stats.failed++;
           p.stats.failed++;
           this.fx(p.id, 'fail');
@@ -581,6 +645,7 @@ class Game extends EventEmitter {
     return this.playerList.map((p) => ({
       id: p.id, name: p.name, connected: p.connected, ready: p.ready,
       event: p.event ? p.event.type : null, stats: p.stats,
+      eventResult: this.teamEvent ? (this.teamEvent.cleared.includes(p.id) ? 'cleared' : this.teamEvent.failed.includes(p.id) ? 'failed' : null) : null,
       hasCommand: !!p.command,
     }));
   }
@@ -592,6 +657,8 @@ class Game extends EventEmitter {
       now, solo: this.solo, players: this.publicPlayers(), stats: this.stats,
       duration: this.endedAt && this.startedAt ? this.endedAt - this.startedAt : 0,
       texts: this.content.texts,
+      pausedAt: this.pausedAt,
+      teamEvent: this.teamEvent ? { type: this.teamEvent.type, title: this.teamEvent.title, endsAt: this.teamEvent.endsAt, duration: this.teamEvent.duration, total: this.teamEvent.playerIds.length, cleared: this.teamEvent.cleared.length, failed: this.teamEvent.failed.length } : null,
     };
   }
 

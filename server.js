@@ -132,6 +132,7 @@ function createServer({ port = numEnv('PORT', 3000), host = '0.0.0.0', contentDi
         const p = d && game.players.get(d.playerId);
         if (p) game.startEvent(p.id, d.type, Date.now(), d.duration);
       });
+      socket.on('debug:teamevent', (d) => { if (d) game.startTeamEvent(d.type, Date.now(), d.duration); });
       socket.on('debug:health', (d) => { if (d && typeof d.health === 'number') { game.health = d.health; game.changed(); } });
       socket.on('debug:progress', () => { if (game.state === 'playing') { game.progress = Math.max(0, game.target - 1); game.changed(); } });
       socket.on('debug:complete', () => { if (game.state === 'playing') { game.levelComplete(Date.now()); game.changed(); } });

@@ -6,12 +6,18 @@
   },
   "eu_eljaras": {
     "title": "EU jogállamisági eljárás",
-    "subtitle": "Teljesítsd a mérföldköveket sorban, 1‑től 12‑ig!",
+    "subtitle": "Teljesítsd a mérföldköveket sorban, 1‑től 8‑ig!",
     "captions": ["Forrás felfüggesztve", "Kondicionalitás", "7-es cikk", "Befagyasztva", "OLAF-vizsgálat"]
   },
   "tisza": {
     "title": "Árad a Tisza!",
     "subtitle": "Vizes a pult – töröld le az ujjaddal!",
     "captions": ["Vízszint: kritikus", "Homokzsákokat!", "Gátszakadás"]
+  },
+  "pride": {
+    "title": "Budapest Pride felvonulás!",
+    "subtitle": "Pecsételd le az összes felvonulót, mielőtt átérnek a túloldalra!",
+    "captions": ["Arcfelismerő kamerák bekapcsolva mindenhol", "Módosított gyülekezési törvény"],
+    "cleared": "Betiltva! Jövőre kétszer ennyien jönnek."
   }
 }

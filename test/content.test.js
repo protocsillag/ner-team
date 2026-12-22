@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { loadContent, normalizeControls, normalizeEvents, normalizeTexts, commandTexts } = require('../src/content');
+const hungary = require('../public/js/hungary');
 const { pickLanIp, listCandidates } = require('../src/net');
 
 test('a mellékelt tartalom érvényes (nincs hiba)', () => {
@@ -130,8 +131,44 @@ test('a mellékelt tartalom: legfeljebb 8 sima gomb, minden új típus szerepel,
   assert.equal(m.type, 'choice');
   assert.equal(m.layout, 'map');
   assert.ok(m.values.includes('Zala') && m.values.includes('Pest'));
+  assert.ok(m.values.every(hungary.findCounty), 'létező megyék');
   for (const ctl of c.controls) {
     for (const t of commandTexts(ctl)) assert.ok(t.text.length <= 44, t.text);
     for (const v of ctl.values || []) assert.ok(v.length <= 12 || ctl.type === 'dial' || ctl.type === 'slider', v);
   }
+});
+
+test('megyetérkép: 19 zárt, hézag nélkül illeszkedő megye, jól elkülönülő célok', () => {
+  assert.equal(hungary.shapes.length, 19);
+  for (const c of hungary.COUNTIES) {
+    const arcs = c.arcs.map((a) => (a[0] === '-' ? hungary.ARCS[a.slice(1)].slice().reverse() : hungary.ARCS[a]));
+    arcs.forEach((a, i) => assert.deepEqual(a[a.length - 1], arcs[(i + 1) % arcs.length][0], `${c.name}: a határ záródik`));
+  }
+  const total = hungary.centroid(hungary.outline).area;
+  const sum = hungary.shapes.reduce((s, x) => s + x.c.area, 0);
+  assert.ok(Math.abs(total - sum) < 0.01, 'a megyék kiadják az országot');
+  assert.equal(hungary.findCounty('Szabolcs-Sz.'), 'szabolcs');
+  assert.equal(hungary.findCounty('Győr'), 'gyor');
+  assert.equal(hungary.findCounty('Atlantisz'), null);
+  assert.deepEqual(hungary.resolve(['Vas', 'x1', 'Pest', 'x2', 'x3']).map((s) => s.id), ['vas', 'gyor', 'pest', 'zala', 'szabolcs']);
+  const m = loadContent(path.join(__dirname, '..', 'content')).controls.find((x) => x.id === 'matolcsy');
+  const t = hungary.resolve(m.values);
+  for (let i = 0; i < 5; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(t[i].c.x - t[j].c.x, t[i].c.y - t[j].c.y) >= 18, `${m.values[i]}–${m.values[j]} túl közel`);
+});
+
+test('Pride-katasztrófa szövegei és a rövid csempeértékek ellenőrzése', () => {
+  const { events } = loadContent(path.join(__dirname, '..', 'content'));
+  assert.match(events.pride.title, /Pride/);
+  assert.match(events.pride.subtitle, /Pecsételd/);
+  assert.match(events.pride.cleared, /Betiltva/);
+  assert.ok(events.pride.captions.length >= 3);
+  const p = [];
+  normalizeControls([
+    { id: 'a', type: 'drag', label: 'Ráhúzás', values: ['Tizenegykar', 'B'], command: 'Ráhúzás ide: {value}!' },
+    { id: 'b', type: 'choice', label: 'Választó', values: ['Tizenegykar', 'B'], command: 'Választó: {value}!' },
+    { id: 'c', type: 'choice', layout: 'map', label: 'Térkép', values: ['Vas', 'Zala', 'Pest', 'Heves', 'Narnia'], command: 'Térkép: {value}!' },
+  ], p);
+  assert.ok(p.some((x) => x.level === 'warn' && x.msg.includes('Tizenegykar') && x.msg.includes('> 10')));
+  assert.equal(p.filter((x) => x.msg.includes('Tizenegykar')).length, 1, 'csempén 11 karakter még jó');
+  assert.ok(p.some((x) => x.level === 'warn' && x.msg.includes('Narnia')));
 });

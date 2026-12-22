@@ -230,7 +230,7 @@ test('időtúllépés: életerő csökken, új parancs; 0-nál játék vége; ú
   assert.equal(g.health, 100);
 });
 
-test('események életciklusa: indul, mindhárom minijáték takarítható, lejárat → sebzés', () => {
+test('események életciklusa: indul, minden minijáték takarítható, lejárat → sebzés', () => {
   const { g, ps } = mkGame(3, { options: { eventDamage: 5 } });
   g.start(0);
   const e1 = g.startEvent(ps[0].id, 'osszefogas', 0);
@@ -256,7 +256,7 @@ test('események életciklusa: indul, mindhárom minijáték takarítható, lej�
     assert.ok(d.minDur >= 10000 && d.maxDur <= 16000, type + ': 3–6 mp-es megoldáshoz bőven elég idő');
   }
 
-  // lejárat → sebzés, mindhárom típusnál
+  // lejárat → sebzés, három típusnál
   for (const p of ps) p.command.expiresAt = 1e9; // a parancsok ne járjanak le közben
   let hp = g.health;
   const types = ['osszefogas', 'eu_eljaras', 'tisza'];
@@ -278,26 +278,92 @@ test('események életciklusa: indul, mindhárom minijáték takarítható, lej�
   assert.equal(g.startEvent(ps[0].id, 'ismeretlen', 0), null);
 });
 
-test('véletlen események: magasabb szinten gyakoribbak, a játékosok egy részét érintik', () => {
-  const { g } = mkGame(9, { options: { eventRate: 1, fixedTarget: 1000 } });
+test('véletlen események: magasabb szinten gyakoribbak, és mindig minden telefont egyszerre érintenek', () => {
+  const run = (level) => {
+    const { g } = mkGame(9, { options: { eventRate: 1, fixedTarget: 1000 } });
+    g.start(0);
+    for (let l = 2; l <= level; l++) { g.levelComplete(0); g.forceContinue(0); }
+    const types = [];
+    let lastEnd = -Infinity;
+    for (let t = 0; t < 180000; t += 200) {
+      const before = g.stats.disasters;
+      g.tick(t);
+      if (g.stats.disasters > before) {
+        const evs = g.connectedPlayers.map((p) => p.event);
+        assert.ok(evs.every(Boolean), 'mind a 9 telefonon elindul');
+        for (const k of ['type', 'startedAt', 'endsAt', 'duration']) assert.equal(new Set(evs.map((e) => e[k])).size, 1, 'azonos ' + k);
+        assert.ok(t - lastEnd >= g.opts.eventBreather, 'van szünet két katasztrófa között');
+        if (types.length) assert.notEqual(evs[0].type, types[types.length - 1], 'nem ugyanaz kétszer egymás után');
+        types.push(evs[0].type);
+      }
+      if (g.teamEvent && t - g.teamEvent.startedAt > 4000) { for (const p of g.connectedPlayers) g.clearEvent(p.id, null, t); lastEnd = t; }
+      for (const p of g.connectedPlayers) if (p.command) p.command.expiresAt = t + 1e6;
+    }
+    return { n: g.stats.disasters, types: new Set(types), g };
+  };
+  const a = run(1); const b = run(6);
+  assert.ok(a.n >= 3, `1. szint: ${a.n}`);
+  assert.ok(b.n > a.n, `6. szint: ${b.n} > ${a.n}`);
+  assert.equal(b.types.size, 4, 'mind a négy típus előfordul');
+  assert.equal(b.g.stats.eventsStarted, b.n * 9);
+});
+
+test('közös katasztrófa: áll a parancsok órája, és minden meg nem oldott telefon külön sebez', () => {
+  const { g, ps } = mkGame(4);
   g.start(0);
-  let now = 0; let maxAffected = 0;
-  for (; now < 120000; now += 200) {
-    for (const p of g.connectedPlayers) if (p.command) p.command.expiresAt = now + 1e6;
-    g.tick(now);
-    maxAffected = Math.max(maxAffected, g.connectedPlayers.filter((p) => p.event).length);
-  }
-  const lvl1 = g.stats.eventsStarted;
-  assert.ok(lvl1 >= 2, `események az 1. szinten: ${lvl1}`);
-  assert.ok(maxAffected >= 1 && maxAffected < 9, `érintett: ${maxAffected}`);
-  const { g: g5 } = mkGame(9, { options: { eventRate: 1, fixedTarget: 1000 } });
-  g5.start(0);
-  for (let l = 2; l <= 6; l++) { g5.levelComplete(0); g5.forceContinue(0); }
-  for (let t = 0; t < 120000; t += 200) {
-    for (const p of g5.connectedPlayers) { if (p.command) p.command.expiresAt = t + 1e6; if (p.event && p.event.clearable) g5.clearEvent(p.id, null, t); }
-    g5.tick(t);
-  }
-  assert.ok(g5.stats.eventsStarted > lvl1, `6. szint: ${g5.stats.eventsStarted} > ${lvl1}`);
+  const left = ps.map((p) => p.command.expiresAt - 1000);
+  const te = g.startTeamEvent('pride', 1000, 14000);
+  assert.ok(te);
+  assert.equal(g.startTeamEvent('tisza', 1100), null, 'egyszerre csak egy');
+  assert.equal(g.pausedAt, 1000);
+  assert.ok(ps.every((p) => p.event.type === 'pride' && p.event.cleared && p.event.texts.length));
+  // ketten megoldják; az óra addig áll, amíg bárki dolgozik rajta
+  assert.equal(g.clearEvent(ps[0].id, ps[0].event.id, 4000), true);
+  assert.equal(g.clearEvent(ps[1].id, ps[1].event.id, 5000), true);
+  assert.equal(g.pausedAt, 1000);
+  const hv = g.hostView(5000);
+  assert.deepEqual([hv.teamEvent.type, hv.teamEvent.total, hv.teamEvent.cleared, hv.teamEvent.failed], ['pride', 4, 2, 0]);
+  assert.equal(hv.players[0].eventResult, 'cleared');
+  // közben parancsot is lehet teljesíteni; az új parancs órája is csak a végén indul
+  const cmd2 = ps[2].command.id;
+  solve(g, ps[2], 6000);
+  assert.notEqual(ps[2].command.id, cmd2);
+  const dur2 = ps[2].command.duration;
+  g.tick(14900);
+  assert.equal(g.stats.failed, 0, 'szünet alatt nem jár le parancs');
+  assert.equal(g.health, 100);
+  g.tick(15000);
+  assert.equal(g.health, 100 - 2 * 5, 'két telefon nem oldotta meg');
+  assert.equal(g.stats.eventsFailed, 2);
+  assert.equal(g.teamEvent, null);
+  assert.equal(g.pausedAt, null);
+  assert.equal(g.stats.failed, 0);
+  for (const i of [0, 1, 3]) assert.equal(ps[i].command.expiresAt - 15000, left[i], 'ugyanannyi ideje maradt');
+  assert.equal(ps[2].command.expiresAt - 15000, dur2);
+  assert.match(g.feed[0].text, /2\/4 elhárítva – lemaradt: Játékos2, Játékos3/);
+});
+
+test('közös katasztrófa: lecsatlakozás, szintváltás és nagy csapat', () => {
+  const { g, ps } = mkGame(2);
+  g.start(0);
+  g.startTeamEvent('tisza', 1000, 10000);
+  g.clearEvent(ps[0].id, null, 2000);
+  g.setConnected(ps[1].id, false, 3000);
+  assert.equal(g.pausedAt, null, 'a kilépő nem tartja szünetben a játékot');
+  assert.equal(g.teamEvent, null);
+  g.join('', ps[1].token, 4000);
+  g.startTeamEvent('eu_eljaras', 5000, 10000);
+  g.levelComplete(6000);
+  assert.equal(g.pausedAt, null); assert.equal(g.teamEvent, null);
+  g.forceContinue(7000);
+  assert.ok(ps.every((p) => p.command && !p.event));
+  const big = mkGame(10).g;
+  big.start(0);
+  assert.equal(big.eventDamageFor(10), 3);
+  big.startTeamEvent('pride', 0, 5000);
+  big.tick(5000);
+  assert.equal(big.health, 70, '10 telefon × 3');
+  assert.equal(big.state, 'playing');
 });
 
 test('nézetek: a játékos csak a saját panelét és parancsát látja', () => {

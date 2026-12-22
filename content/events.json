@@ -49,6 +49,18 @@
     ],
     "cleared": "Levonult az ár… egyelőre."
   },
+  "pride": {
+    "title": "Budapest Pride!",
+    "subtitle": "Pecsételd le a felvonulókat, mielőtt átérnek!",
+    "captions": [
+      "Gyülekezési törvény módosítva – ma reggel",
+      "Arcfelismerő kamerák bekapcsolva",
+      "A rendőrség nem lát semmilyen felvonulást",
+      "Gyermekvédelmi okokból a szivárvány is tilos",
+      "A városháza szerint ez önkormányzati rendezvény"
+    ],
+    "cleared": "Betiltva! Jövőre kétszer ennyien jönnek."
+  },
   "optional_ideas": [
     {
       "id": "hangfelvetel",

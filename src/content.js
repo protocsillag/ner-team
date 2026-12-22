@@ -4,6 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { findCounty } = require('../public/js/hungary');
 
 const CONTROL_TYPES = ['button', 'toggle', 'dial', 'slider', 'choice', 'hold', 'swipe', 'tapcount', 'drag', 'sign', 'crank', 'keypad'];
 // Pillanatnyi (állapot nélküli) típusok: a mozdulat végén egy „akció” megy a szervernek.
@@ -14,13 +15,15 @@ const SWIPE_DIRS = ['up', 'down', 'left', 'right'];
 // Ezek a mozdulatok tovább tartanak: több idő jár rájuk (ms).
 const TYPE_TIME_BONUS = { hold: 2000, crank: 2000, sign: 2000, keypad: 2000, tapcount: 1000, drag: 1000, swipe: 500, choice: 500 };
 const isMomentary = (c) => MOMENTARY_TYPES.includes(c.type);
-const EVENT_TYPES = ['osszefogas', 'eu_eljaras', 'tisza'];
+const EVENT_TYPES = ['osszefogas', 'eu_eljaras', 'tisza', 'pride'];
 const LIMITS = {
   label: 22,
   command: 60, // hosszabbat elfogadunk, de figyelmeztetünk 44 felett
   commandWarn: 44,
   value: 16,
   valueWarn: 12,
+  // csempén / ráhúzós célon ennél hosszabb érték 360 px-es telefonon olvashatatlanul kicsi lenne
+  tileWarn: { choice: 11, drag: 10 },
   icon: 8,
   hint: 14,
   dialMin: 3, dialMax: 5,
@@ -49,6 +52,12 @@ const DEFAULT_EVENTS = {
     title: 'Árad a Tisza!',
     subtitle: 'Töröld le a vizet az ujjaddal!',
     captions: ['Vízszint: kritikus'],
+  },
+  pride: {
+    title: 'Budapest Pride!',
+    subtitle: 'Pecsételd le a felvonulókat, mielőtt átérnek!',
+    captions: ['Gyülekezési törvény módosítva'],
+    cleared: 'Betiltva!',
   },
 };
 
@@ -143,7 +152,12 @@ function normalizeControl(c, idx, problems) {
     const hardMin = c.type === 'crank' ? 1 : 2;
     if (values.length < hardMin) { err(`${c.type}: legalább ${hardMin} érték kell (ajánlott ${min}–${max})`); return null; }
     if (c.type === 'choice' && c.layout === 'map') {
-      if (values.length !== 5) { err('choice (térkép): pontosan 5 érték kell (ÉNy, DNy, közép, ÉK, DK)'); return null; }
+      if (values.length !== 5) { err('choice (térkép): pontosan 5 érték (megyenév) kell'); return null; }
+      const counties = values.map(findCounty);
+      const unknown = values.filter((_, i) => !counties[i]);
+      if (unknown.length) warn(`choice (térkép): ismeretlen megye: ${unknown.join(', ')} – az alapértelmezett helyek egyikére kerül`);
+      const known = counties.filter(Boolean);
+      if (new Set(known).size !== known.length) { err('choice (térkép): két érték ugyanarra a megyére mutat'); return null; }
       out.layout = 'map';
     } else if (values.length < min || values.length > max) warn(`${c.type}: ${values.length} érték (ajánlott ${min}–${max})`);
     const keep = c.type === 'choice' && out.layout === 'map' ? 5 : max + (c.type === 'dial' || c.type === 'slider' ? 2 : 0);
@@ -163,7 +177,7 @@ function normalizeControl(c, idx, problems) {
       out.digits = LIMITS.keypadDigits;
     }
     out.values = values;
-    const vlim = c.type === 'dial' || c.type === 'slider' ? LIMITS.value : LIMITS.valueWarn;
+    const vlim = c.type === 'dial' || c.type === 'slider' ? LIMITS.value : (out.layout !== 'map' && LIMITS.tileWarn[c.type]) || LIMITS.valueWarn;
     for (const v of out.values) if (v.length > vlim) warn(`érték túl hosszú (${v.length} > ${vlim}): "${v}"`);
     out.command = isStr(c.command) ? c.command.trim() : `${label}: {value}!`;
     if (!out.command.includes('{value}')) { warn('command nem tartalmaz {value}-t, hozzáfűzzük'); out.command += ' ({value})'; }
@@ -225,6 +239,7 @@ function normalizeEvents(raw, problems) {
       title: isStr(e.title) ? e.title.trim() : d.title,
       subtitle: isStr(e.subtitle) ? e.subtitle.trim() : d.subtitle,
       [listKey]: list.length ? list : d[listKey],
+      cleared: isStr(e.cleared) ? e.cleared.trim() : (d.cleared || ''),
     };
   }
   for (const k of Object.keys(src)) if (!EVENT_TYPES.includes(k)) problems.push({ level: 'info', msg: `events.json: ismeretlen esemény "${k}" – figyelmen kívül hagyva` });
