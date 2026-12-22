@@ -7,3 +7,5 @@ Thumbs.db
 test-results/
 playwright-report/
 e2e-hiba.png
+dist/
+.node-cache/

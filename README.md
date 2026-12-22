@@ -45,6 +45,15 @@ npm start
 
 Nem tud csatlakozni a telefon? Nézd meg lent a [Ha a telefon nem éri el a laptopot](#ha-a-telefon-nem-éri-el-a-laptopot) részt (tűzfal, vendég Wi-Fi, rossz IP-cím).
 
+## 📦 Hordozható zip (Node.js telepítése nélkül)
+
+`scripts/build-portable.sh` készít egy `dist/NER-team-hordozhato.zip` csomagot, benne a játékkal és beépített Node.js-sel macOS-re (Apple Silicon és Intel), Windowsra (x64) és Linuxra (x64). Kicsomagolás után elég dupla kattintás az `Inditas-Mac.command` / `Inditas-Windows.bat` fájlra (Linuxon `./Inditas-Linux.sh`); a kivetítő magától megnyílik a böngészőben. Részletek a zipben lévő `OLVASS-EL.txt`-ben.
+
+```bash
+scripts/build-portable.sh            # → dist/NER-team-hordozhato.zip
+NODE_VERSION=v24.24.0 scripts/build-portable.sh
+```
+
 ## Képernyőképek
 
 | Kivetítő – lobbi QR-kóddal | Kivetítő – játék közben |
