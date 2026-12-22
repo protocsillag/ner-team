@@ -68,13 +68,16 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 .cmd::before { content: "PARANCS"; position: absolute; top: -9px; left: 12px; background: var(--ink); color: var(--paper); font-size: 10px; font-weight: 900; letter-spacing: 0.15em; padding: 1px 6px; border-radius: 3px; }
 .cmd-text-wrap { height: 74px; display: flex; align-items: center; justify-content: center; }
 .cmd-text {
-  display: block; width: 100%; max-height: 74px; overflow: hidden; text-align: center;
+  display: block; width: 100%; max-height: 74px; padding: 3px 0; overflow: hidden; text-align: center;
   font-family: var(--font-display); font-weight: 900; line-height: 1.12; font-size: 24px;
   overflow-wrap: normal; word-break: normal; hyphens: manual;
 }
-.cmd-timer { height: 10px; border-radius: 5px; background: rgba(0,0,0,0.15); overflow: hidden; margin-top: 4px; }
+.cmd-timer { position: relative; height: 10px; border-radius: 5px; background: rgba(0,0,0,0.15); overflow: hidden; margin-top: 4px; }
 .cmd-timer i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--green), #78c487); }
 .cmd.urgent .cmd-timer i { background: linear-gradient(90deg, var(--red), #ff6b6b); }
+.cmd-paused { display: none; position: absolute; inset: 0; text-align: center; font-size: 9px; font-weight: 900; line-height: 10px; letter-spacing: 0.12em; color: var(--ink); }
+.cmd.paused .cmd-paused { display: block; }
+.cmd.paused .cmd-timer i { background: #a9b0bd; }
 .cmd.urgent { animation: shakecmd 0.25s infinite; }
 @keyframes shakecmd { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
 .cmd.new { animation: cmdnew 0.35s ease-out; }
@@ -232,6 +235,9 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 @keyframes opthit { 0% { background: var(--orange); } 100% { background: inherit; } }
 .opt-ico { font-size: min(46cqh, 26px); line-height: 1; }
 .opt-txt { display: block; width: 100%; text-align: center; white-space: nowrap; overflow: hidden; font-family: var(--font-body); font-weight: 900; font-size: 15px; line-height: 1.15; letter-spacing: -0.01em; }
+
+.choice.two-line .opt-txt { white-space: normal; }
+.choice.two-line .opt-ico { display: none; }
 @container (max-height: 40px) { .opt-ico { display: none; } }
 .card.v1 .opt { background: linear-gradient(180deg, #ffe7ea, #f3c3ca); }
 .card.v2 .opt { background: linear-gradient(180deg, #e6f4e9, #bfdcc5); }
@@ -239,14 +245,17 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 
 /* Választó: Magyarország-térkép */
 .hu-map { width: 100%; height: 100%; display: block; touch-action: manipulation; overflow: visible; }
-.hu-shadow { fill: rgba(0,0,0,0.45); }
-.hu-reg { cursor: pointer; stroke: var(--ink); stroke-width: 0.6; transition: filter 0.1s; }
-.hu-reg.r0 { fill: #e9c46a; } .hu-reg.r1 { fill: #8fbf7a; } .hu-reg.r2 { fill: #f4a261; } .hu-reg.r3 { fill: #a8c5e0; } .hu-reg.r4 { fill: #e68a8a; }
-.hu-reg:active, .hu-reg.hit { fill: var(--orange); }
-.hu-river { fill: none; stroke: #3b82c4; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: 0.85; }
+.hu-reg { cursor: pointer; stroke: var(--ink); stroke-width: 0.5; stroke-linejoin: round; }
+.hu-reg.r0 { fill: #f2c230; } .hu-reg.r1 { fill: #6fb65a; } .hu-reg.r2 { fill: #f58a3c; } .hu-reg.r3 { fill: #6aa9e0; } .hu-reg.r4 { fill: #e36a6a; }
+.hu-reg.pale { fill-opacity: 0.38; stroke-opacity: 0.45; stroke-width: 0.35; }
+.hu-reg.target { stroke-width: 0.9; }
+.hu-reg.hit { fill: var(--white); fill-opacity: 1; }
+.hu-shadow { fill: #e9e2d0; }
+.hu-river { fill: none; stroke: #3b82c4; stroke-width: 0.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: 0.7; }
 .hu-lake { fill: #3b82c4; pointer-events: none; }
-.hu-border { fill: none; stroke: var(--ink); stroke-width: 1.3; stroke-linejoin: round; pointer-events: none; }
-.hu-lab { font-family: var(--font-display); font-weight: 900; font-size: 7px; fill: var(--ink); paint-order: stroke; stroke: rgba(255,255,255,0.8); stroke-width: 1.6px; pointer-events: none; }
+.hu-bp { fill: rgba(20,22,28,0.35); pointer-events: none; }
+.hu-border { fill: none; stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; pointer-events: none; }
+.hu-lab { font-family: var(--font-display); font-weight: 900; cursor: pointer; fill: var(--ink); paint-order: stroke; stroke: rgba(255,255,255,0.9); stroke-width: 1.8px; stroke-linejoin: round; }
 
 /* Tartás: gomb töltődő gyűrűvel */
 .hold-btn {
@@ -304,7 +313,7 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 .tapc { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 100%; }
 .tap-btn {
   all: unset; box-sizing: border-box; cursor: pointer; touch-action: manipulation; flex: none;
-  --s: min(92cqh, 58cqw); width: var(--s); height: var(--s); min-width: 48px; min-height: 48px; border-radius: 14px;
+  --s: min(92cqh, calc(100cqw - 60px)); width: var(--s); height: var(--s); min-width: 48px; min-height: 48px; border-radius: 14px;
   display: flex; align-items: center; justify-content: center;
   background: radial-gradient(circle at 35% 30%, #fff, var(--paper) 50%, var(--paper-dark));
   border: 3px solid var(--ink); box-shadow: 0 6px 0 #1a1d24, 0 8px 10px rgba(0,0,0,0.5);
@@ -312,9 +321,14 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 }
 .tap-btn.stamp { transform: translateY(4px); box-shadow: 0 0 0 #1a1d24, 0 2px 4px rgba(0,0,0,0.5); transition: none; }
 .tap-ico { font-size: calc(var(--s) * 0.5); line-height: 1; pointer-events: none; }
-.tap-count { display: flex; flex-direction: column; align-items: center; min-width: 40px; color: var(--white); }
+.tap-count { all: unset; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 48px; height: min(100%, 76px); min-height: 48px; border-radius: 10px; color: var(--white); background: rgba(0,0,0,0.25); border: 2px solid rgba(255,255,255,0.25); touch-action: manipulation; }
+.tap-count.armed { border-color: #7cff8a; cursor: pointer; }
+.tap-count.armed small { color: #7cff8a; opacity: 1; }
+.tap-idle { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #7cff8a; }
+.tap-count.armed .tap-idle { animation: tapidle 2s linear forwards; }
+@keyframes tapidle { from { width: 100%; } to { width: 0; } }
 .tap-count b { font-family: var(--font-display); font-size: min(42px, 40cqh); line-height: 1; color: var(--orange); text-shadow: 0 2px 0 #000; }
-.tap-count small { font-weight: 800; font-size: 12px; opacity: 0.8; }
+.tap-count small { font-weight: 900; font-size: 11px; opacity: 0.6; }
 .tap-count.pop b { animation: pop 0.2s; }
 .tap-count.sent b { color: #7cff8a; }
 @keyframes pop { 50% { transform: scale(1.35); } }
@@ -322,11 +336,14 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 @keyframes tapfly { to { transform: translate(-10px, -50px) rotate(-20deg); opacity: 0; } }
 
 /* Ráhúzás célra: balra a tárgy, jobbra egymás alatt a célok (széles kártyán: lent egy sorban) */
-.dragc { display: flex; flex-direction: row; width: 100%; height: 100%; gap: 5px; }
-.drag-home { flex: none; width: 54px; min-height: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; touch-action: none; cursor: grab; border-radius: 8px; background: rgba(0,0,0,0.22); box-shadow: inset 0 1px 3px rgba(0,0,0,0.5); }
+.dragc { display: flex; flex-direction: row; width: 100%; height: 100%; gap: 4px; }
+@container (min-width: 155px) { .drag-home { width: 72px; } .drag-item { width: 70px; height: 70px; font-size: 48px; } }
+.drag-home { flex: none; width: 64px; margin-left: -6px; min-height: 0; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; touch-action: none; cursor: grab; border-radius: 8px; background: rgba(0,0,0,0.22); box-shadow: inset 0 1px 3px rgba(0,0,0,0.5); }
+/* láthatatlan, nagyobb megfogási terület a kártya széléig és egy kicsit a célok fölé */
+.drag-home::before { content: ""; position: absolute; inset: -6px -14px -8px -8px; }
 .drag-item {
-  position: relative; z-index: 5; width: 46px; height: 46px; flex: none; display: flex; align-items: center; justify-content: center;
-  font-size: 32px; line-height: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,210,63,0.55), transparent 70%);
+  position: relative; z-index: 5; width: 64px; height: 64px; flex: none; display: flex; align-items: center; justify-content: center;
+  font-size: 44px; line-height: 1; border-radius: 16px; background: radial-gradient(circle, rgba(255,210,63,0.75), rgba(255,210,63,0.25) 75%); box-shadow: inset 0 0 0 2px rgba(255,210,63,0.8);
   pointer-events: none; animation: wobble 1.6s ease-in-out infinite;
 }
 .drag-item.dragging { animation: none; transition: none; filter: drop-shadow(0 8px 6px rgba(0,0,0,0.6)); }
@@ -349,7 +366,7 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 .drop-txt { display: block; min-width: 0; flex: 0 1 auto; text-align: center; white-space: nowrap; overflow: hidden; font-weight: 900; font-size: 14px; line-height: 1.15; }
 @container (min-width: 300px) and (min-height: 120px) {
   .dragc { flex-direction: column; }
-  .drag-home { width: auto; flex: 1 1 40%; flex-direction: row; }
+  .drag-home { width: auto; margin-left: 0; flex: 1 1 40%; flex-direction: row; }
   .drag-hint { display: block; }
   .drag-targets { flex: 1 1 60%; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
   .drop { flex-direction: column; }
@@ -468,14 +485,48 @@ body.low-health .mini-bar.health { animation: pulse 0.8s infinite alternate; }
 @keyframes starbadbg { 0%, 70% { background: #ff6b6b; } }
 .eu-next { position: absolute; transform: translate(-50%, -50%); text-align: center; color: #ffdd00; pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,0.6); }
 .eu-next small { display: block; font-size: 13px; font-weight: 800; color: var(--white); text-transform: uppercase; letter-spacing: 0.05em; }
-.eu-next b { display: block; font-family: var(--font-display); font-size: 48px; line-height: 1; }
+.eu-next b { display: block; font-family: var(--font-display); font-size: 52px; line-height: 1; }
+.eu-count { display: inline-block; margin-top: 4px; padding: 1px 10px; border-radius: 999px; background: rgba(16,40,110,0.9); border: 2px solid #ffdd00; font-family: var(--font-display); font-weight: 900; font-size: 18px; white-space: nowrap; }
+.eu-star.next { z-index: 2; animation: starnext 0.7s infinite alternate ease-in-out; }
+.eu-star.next::before { background: #ff9a2e; }
+@keyframes starnext { from { transform: scale(1); filter: drop-shadow(0 0 3px #ffdd00); } to { transform: scale(1.22); filter: drop-shadow(0 0 12px #ffdd00); } }
+.eu-finger { position: absolute; z-index: 3; font-size: 46px; line-height: 1; margin: 6px 0 0 -20px; pointer-events: none; animation: fingertap 0.6s infinite alternate ease-in-out; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.6)); }
+@keyframes fingertap { from { transform: translateY(16px); } to { transform: translateY(0) scale(0.92); } }
 .eu-next.unlocked small { visibility: hidden; }
 .eu-box { top: 8px; bottom: auto; border-color: #ffdd00; background: rgba(16,40,110,0.92); }
-.eu-caption { font-weight: 900; font-size: 14px; color: #ffdd00; margin-top: 4px; }
+.eu-box .ov-title { font-size: 15px; }
+.eu-goal { font-family: var(--font-display); font-weight: 900; font-size: 22px; line-height: 1.12; color: #ffdd00; margin: 3px 0; }
+.eu-goal .nobr { display: inline-block; white-space: nowrap; }
+.eu-box .ov-sub { font-size: 12px; margin: 0; }
+.eu-caption { font-weight: 800; font-size: 12px; color: #cfe0ff; margin-top: 2px; }
 .eu-box .ov-meter i { background: #ffdd00; }
 .ov-eu.solved .eu-box { border-color: #6fdc7f; }
 body.eu-frozen .card { filter: saturate(0.4) brightness(1.1) hue-rotate(180deg); }
 body.eu-frozen .card .lock { display: block; }
+
+/* Budapest Pride – BETILTVA pecsét a felvonulókra */
+.ov-pride { touch-action: none; cursor: pointer; background: linear-gradient(180deg, rgba(28,30,44,0.96), rgba(58,62,78,0.96)); }
+.pride-street { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 28px, transparent 28px 56px); }
+.pride-box { top: 8px; bottom: auto; border-color: #ff6fae; background: rgba(28,20,40,0.94); }
+.pride-box .ov-sub { font-size: 17px; font-weight: 900; line-height: 1.15; color: #ffd23f; }
+.pride-caption { font-size: 12px; font-weight: 800; color: #e6d9ff; margin-top: 3px; }
+.pride-count { font-family: var(--font-display); font-weight: 900; font-size: 15px; margin-top: 4px; }
+.pride-box .ov-meter i { background: linear-gradient(90deg, #e40303, #ff8c00, #ffed00, #008026, #24408e, #732982); }
+.marcher { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; transition: opacity 0.35s; }
+.m-fig { position: absolute; inset: 0; animation: march 0.32s infinite alternate ease-in-out; animation-delay: var(--d); }
+@keyframes march { from { transform: translateY(0) rotate(-4deg); } to { transform: translateY(-5px) rotate(4deg); } }
+.m-body { position: absolute; left: 0; bottom: 0; font-size: calc(var(--size) * 0.66); line-height: 1; }
+.m-flag { position: absolute; right: 0; top: 0; width: 52%; height: 38%; border-radius: 2px; border-left: 3px solid #d9c9a3;
+  background: linear-gradient(180deg, #e40303 0 16.6%, #ff8c00 16.6% 33.3%, #ffed00 33.3% 50%, #008026 50% 66.6%, #24408e 66.6% 83.3%, #732982 83.3%); box-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+.m-flag::after { content: ""; position: absolute; left: -3px; top: 100%; width: 3px; height: 90%; background: #d9c9a3; }
+.m-stamp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-14deg) scale(2.4); opacity: 0; font-family: var(--font-display); font-weight: 900; font-size: calc(var(--size) * 0.18); letter-spacing: 0.02em; color: var(--red); background: rgba(255,255,255,0.92); border: 3px solid var(--red); border-radius: 5px; padding: 2px 5px; white-space: nowrap; }
+.marcher.stamped .m-fig { animation: none; filter: grayscale(1) brightness(0.8); }
+.marcher.stamped .m-stamp { opacity: 1; transform: translate(-50%, -50%) rotate(-14deg) scale(1); transition: transform 0.12s ease-in, opacity 0.08s; }
+.marcher.gone { opacity: 0; }
+.ov-pride.crossed { animation: crossed 0.4s; }
+@keyframes crossed { 30% { box-shadow: inset -14px 0 18px #ff6fae; } }
+.ov-pride.solved .pride-box { border-color: #6fdc7f; }
+.ov-pride.clearing { animation: fadeout 0.6s 0.1s forwards; pointer-events: none; }
 
 /* Árad a Tisza */
 .ov-tisza canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
@@ -493,7 +544,19 @@ body[data-event="tisza"] .panel { filter: blur(1px); }
 
 .conn { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; background: var(--red); color: var(--white); padding: 8px 14px; border-radius: 999px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,0.4); }
 
-/* Kis telefonok */
+/* Kis telefonok: a fejlécek rovására nagyobb érintési célok (360×640-en a csempék ≥44 px-esek) */
+@media (max-height: 700px) {
+  .hud { height: 34px; }
+  .cmd-text-wrap { height: 66px; }
+  .cmd-text { max-height: 66px; }
+  .panel-wrap { padding: 6px; }
+  .panel { gap: 6px; }
+  .card { padding: 5px 8px 7px; }
+  .tape { height: 30px; }
+  .tape-text { max-height: 30px; }
+  .body { margin-top: 5px; }
+  .choice { gap: 4px; }
+}
 @media (max-height: 600px) {
   .cmd-text-wrap { height: 58px; }
   .cmd-text { max-height: 58px; }

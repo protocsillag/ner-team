@@ -178,11 +178,14 @@
   function frame() {
     if (view && view.state === 'playing' && view.command) {
       const c = view.command;
-      const left = Math.max(0, c.expiresAt - serverNow());
-      const frac = c.duration ? left / c.duration : 0;
+      // katasztrófa alatt a szerver megállítja az órát
+      const paused = view.pausedAt != null;
+      const left = Math.max(0, c.expiresAt - (paused ? Math.max(view.pausedAt, c.issuedAt) : serverNow()));
+      const frac = c.duration ? Math.min(1, left / c.duration) : 0;
+      $('#cmd').classList.toggle('paused', paused);
       const bar = $('#cmd-timer');
       bar.style.width = (frac * 100).toFixed(1) + '%';
-      const urgent = frac < 0.3;
+      const urgent = frac < 0.3 && !paused;
       $('#cmd').classList.toggle('urgent', urgent);
       const sec = Math.ceil(left / 1000);
       if (urgent && sec !== lastTickSec && sec > 0) { lastTickSec = sec; NerSound.tick(); }
@@ -249,7 +252,7 @@
       $('#over-done').textContent = v.stats.completed;
       $('#over-failed').textContent = v.stats.failed;
       $('#over-mine').textContent = v.me.stats.completed;
-      $('#over-cleared').textContent = v.stats.eventsCleared;
+      $('#over-cleared').textContent = v.stats.eventsCleared + ' / ' + v.stats.eventsStarted;
       panelKey = '';
       keepAwake(false);
     }

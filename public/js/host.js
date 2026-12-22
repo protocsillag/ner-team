@@ -8,8 +8,8 @@
   let view = null;
   let lastScreen = '';
 
-  const EVENT_ICONS = { osszefogas: '📢', eu_eljaras: '🇪🇺', tisza: '🌊' };
-  let eventNames = { osszefogas: 'Ellenzéki összefogás', eu_eljaras: 'EU-eljárás', tisza: 'Árad a Tisza' };
+  const EVENT_ICONS = { osszefogas: '📢', eu_eljaras: '🇪🇺', tisza: '🌊', pride: '🏳️‍🌈' };
+  let eventNames = { osszefogas: 'Ellenzéki összefogás', eu_eljaras: 'EU-eljárás', tisza: 'Árad a Tisza', pride: 'Budapest Pride' };
 
   fetch('/api/info').then((r) => r.json()).then((info) => {
     $('#h-url').textContent = info.joinUrl;
@@ -86,12 +86,24 @@
           ev.textContent = (EVENT_ICONS[p.event] || '⚠') + ' ' + (eventNames[p.event] || p.event);
           li.appendChild(ev);
           active.push(p);
+        } else if (p.eventResult) {
+          const ev = document.createElement('div'); ev.className = 'pevent ' + p.eventResult;
+          ev.textContent = p.eventResult === 'cleared' ? '✔ Elhárította' : '✘ Nem sikerült';
+          li.appendChild(ev);
         }
         board.appendChild(li);
       }
       board.dataset.count = v.players.length;
       const alert = $('#h-alert');
-      if (active.length) {
+      alert.classList.toggle('team', !!v.teamEvent);
+      if (v.teamEvent) {
+        const t = v.teamEvent;
+        const line = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
+        alert.replaceChildren(
+          line('ha-title', (EVENT_ICONS[t.type] || '⚠') + ' ' + t.title),
+          line('ha-sub', `MINDENKI egyszerre! ${t.cleared} / ${t.total} telefon elhárította – addig áll az óra`));
+        alert.classList.remove('hidden');
+      } else if (active.length) {
         const types = [...new Set(active.map((p) => p.event))];
         alert.innerHTML = '';
         for (const t of types) {
@@ -105,8 +117,8 @@
       (v.feed || []).forEach((f) => { const li = document.createElement('li'); li.textContent = f.text; feed.appendChild(li); });
       $('#hs-done').textContent = v.stats.completed;
       $('#hs-failed').textContent = v.stats.failed;
-      $('#hs-events').textContent = v.stats.eventsStarted;
-      $('#hs-cleared').textContent = v.stats.eventsCleared;
+      $('#hs-events').textContent = v.stats.disasters;
+      $('#hs-cleared').textContent = v.stats.eventsCleared + ' / ' + v.stats.eventsStarted;
     } else if (v.state === 'interlevel') {
       showScreen('inter');
       $('#hi-level').textContent = v.level;
@@ -118,7 +130,7 @@
       $('#ho-msg').textContent = v.message;
       $('#ho-level').textContent = v.level;
       $('#ho-done').textContent = v.stats.completed;
-      $('#ho-cleared').textContent = v.stats.eventsCleared;
+      $('#ho-cleared').textContent = v.stats.eventsCleared + '/' + v.stats.eventsStarted;
       $('#ho-time').textContent = fmtTime(v.duration);
       const ol = $('#ho-rank'); ol.innerHTML = '';
       [...v.players].sort((a, b) => b.stats.completed - a.stats.completed).forEach((p) => {

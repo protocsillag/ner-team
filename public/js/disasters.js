@@ -1,13 +1,18 @@
 // Katasztrófa-minijátékok a telefonon (csak érintés, mozgásérzékelő nélkül):
 //  - Ellenzéki összefogás: a tüntetőtáblákat le kell söpörni/hajítani a képernyőről.
-//  - EU jogállamisági eljárás: a 12 csillag-mérföldkövet sorrendben kell megkoppintani.
+//  - EU jogállamisági eljárás: a 8 csillag-mérföldkövet sorrendben kell megkoppintani.
 //  - Árad a Tisza: le kell törölni a vizet az ujjal.
+//  - Budapest Pride: a vonuló alakokra BETILTVA pecsétet kell ütni, mielőtt átérnek.
 (function () {
   'use strict';
   const SIGN_COUNT = 7;
   const FLING_SPEED = 0.6; // px/ms – ennél gyorsabb elengedés = elhajítás
   const FLING_MIN_DIST = 30; // px – ennyit legalább el kell húzni a hajításhoz
-  const STAR_COUNT = 12;
+  const STAR_COUNT = 8;
+  const HINT_IDLE_MS = 2500; // ennyi tétlenség után az ujj újra mutatja a következő csillagot
+  const MARCHER_COUNT = 8;
+  const MARCH_LANES = 3;
+  const MARCH_CROSS_MS = 5200; // ennyi idő alatt ér át egy felvonuló
   const WIPE_NEEDED = 0.7;
   const CLEAR_HIDE_MS = 700; // ennyi ideig látszik a "megoldva" animáció
 
@@ -26,6 +31,8 @@
     const i = ov.querySelector('.ov-meter i');
     if (i) i.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%';
   }
+
+  function bumpEl(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
   /** Közös: overlay megnyitása / lezárása. A lezárás megoldáskor késleltetve rejt (animáció). */
   function openOverlay(ov, ev) {
@@ -179,13 +186,27 @@
       return b;
     });
     const nextEl = ov.querySelector('.eu-next');
-    let next = 1;
+    const finger = ov.querySelector('.eu-finger');
+    // a „1-től 8-ig” rész nem törhet ketté
+    const goal = ov.querySelector('.eu-goal');
+    goal.textContent = 'Koppints a csillagokra ';
+    goal.appendChild(Object.assign(document.createElement('span'), { className: 'nobr', textContent: `1-től ${STAR_COUNT}-ig!` }));
+    let next = 1; let hintT = 0;
+    /** Ujj a következő csillagon: az elején azonnal, később csak tétlenség után. */
+    function showHint() {
+      const b = stars.find((s) => Number(s.dataset.n) === next);
+      if (!b || solved) return;
+      finger.style.left = b.offsetLeft + b.offsetWidth / 2 + 'px';
+      finger.style.top = b.offsetTop + b.offsetHeight / 2 + 'px';
+      show(finger, true);
+    }
+    function hintLater() { show(finger, false); clearTimeout(hintT); hintT = setTimeout(showHint, HINT_IDLE_MS); }
 
     function layout() {
       const W = ov.clientWidth; const H = ov.clientHeight;
       const top = ov.querySelector('.eu-box').offsetHeight + 12;
       const avail = H - top - 6;
-      const size = Math.max(46, Math.min(60, Math.round(Math.min(W, avail) / 6.2)));
+      const size = Math.max(56, Math.min(84, Math.round(Math.min(W, avail) / 4.6)));
       const r = Math.max(60, Math.min(W / 2 - size / 2 - 6, avail / 2 - size / 2 - 2));
       const cx = W / 2; const cy = top + avail / 2;
       ring.style.setProperty('--size', size + 'px');
@@ -197,8 +218,9 @@
       });
     }
     function render() {
-      stars.forEach((b) => b.classList.toggle('done', Number(b.dataset.n) < next));
+      stars.forEach((b) => { const n = Number(b.dataset.n); b.classList.toggle('done', n < next); b.classList.toggle('next', n === next); });
       nextEl.querySelector('b').textContent = next <= STAR_COUNT ? String(next) : '✓';
+      nextEl.querySelector('.eu-count').textContent = `${next - 1} / ${STAR_COUNT}`;
       setMeter(ov, (next - 1) / STAR_COUNT);
     }
     const onTap = (e) => {
@@ -207,6 +229,7 @@
       e.preventDefault();
       const n = Number(b.dataset.n);
       if (n < next) return; // már teljesítve
+      hintLater();
       if (n === next) {
         next++;
         b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('ok');
@@ -216,6 +239,7 @@
           nextEl.classList.add('unlocked');
           ov.querySelector('.eu-caption').textContent = '✅ Források feloldva!';
           ov.classList.add('solved');
+          clearTimeout(hintT);
           markSolved(ov, ev);
         }
       } else {
@@ -237,10 +261,12 @@
     nextEl.classList.remove('unlocked');
     layout();
     render();
-    const onResize = () => layout();
+    showHint();
+    const onResize = () => { layout(); hintLater(); };
     window.addEventListener('resize', onResize);
     return () => {
-      clearInterval(capTimer);
+      clearInterval(capTimer); clearTimeout(hintT);
+      show(finger, false);
       ov.removeEventListener('pointerdown', onTap);
       window.removeEventListener('resize', onResize);
       document.body.classList.remove('eu-frozen');
@@ -327,7 +353,99 @@
     };
   }
 
-  const starters = { osszefogas: startOsszefogas, eu_eljaras: startEu, tisza: startTisza };
+  // ---------- Budapest Pride: BETILTVA pecsét a felvonulókra ----------
+  const MARCHERS = ['💃', '🕺', '🧑‍🎤', '👩‍🎤', '👨‍🎤', '🧑‍🦱', '👵', '🧑‍🦽'];
+  function startPride(ev) {
+    const ov = $('#ov-pride');
+    openOverlay(ov, ev);
+    const street = ov.querySelector('.pride-street');
+    street.innerHTML = '';
+    const counter = ov.querySelector('.pride-count');
+    const capEl = ov.querySelector('.pride-caption');
+    const caps = ev.texts && ev.texts.length ? ev.texts : ['Gyülekezési törvény módosítva'];
+    let ci = 0;
+    capEl.textContent = '📜 ' + caps[0];
+    const capTimer = setInterval(() => { if (!solved) { ci = (ci + 1) % caps.length; capEl.textContent = '📜 ' + caps[ci]; } }, 2600);
+
+    const W = ov.clientWidth; const H = ov.clientHeight;
+    const top = ov.querySelector('.ov-title-box').offsetHeight + 14;
+    const laneH = (H - top - 6) / MARCH_LANES;
+    const size = Math.max(64, Math.min(104, Math.round(Math.min(laneH * 0.92, W / 3.6))));
+    const loop = W + size * 1.3; // egy kör hossza: a jobb szélen kiérő balról újra bejön
+    const speed = loop / MARCH_CROSS_MS;
+    const perLane = Math.ceil(MARCHER_COUNT / MARCH_LANES);
+    let stamped = 0;
+    const updateCount = () => { counter.textContent = `${stamped} / ${MARCHER_COUNT} betiltva`; setMeter(ov, stamped / MARCHER_COUNT); };
+
+    const marchers = [];
+    for (let i = 0; i < MARCHER_COUNT; i++) {
+      const lane = i % MARCH_LANES; const k = Math.floor(i / MARCH_LANES);
+      const el = document.createElement('div');
+      el.className = 'marcher';
+      el.dataset.i = String(i);
+      el.style.width = el.style.height = size + 'px';
+      el.style.setProperty('--size', size + 'px');
+      el.style.setProperty('--d', (-i * 0.13).toFixed(2) + 's');
+      const fig = document.createElement('div'); fig.className = 'm-fig';
+      fig.appendChild(Object.assign(document.createElement('i'), { className: 'm-flag' }));
+      fig.appendChild(Object.assign(document.createElement('span'), { className: 'm-body', textContent: MARCHERS[i % MARCHERS.length] }));
+      el.appendChild(fig);
+      el.appendChild(Object.assign(document.createElement('b'), { className: 'm-stamp', textContent: 'BETILTVA' }));
+      street.appendChild(el);
+      // sávonként eltolva indulnak: az elsők már az elején látszanak a bal szélen
+      marchers.push({ el, x: size * (0.1 + lane * 0.35) - (k * loop) / perLane, y: top + lane * laneH + (laneH - size) / 2, out: false });
+    }
+    const place = (m) => { m.el.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`; };
+    let raf = 0; let last = performance.now();
+    function step(now) {
+      const dt = Math.min(100, Math.max(0, now - last)); last = now;
+      for (const m of marchers) {
+        if (m.out) continue;
+        m.x += speed * dt;
+        if (m.x > W) { m.x -= loop; bumpEl(ov, 'crossed'); } // átért: balról újra jön
+        place(m);
+      }
+      raf = requestAnimationFrame(step);
+    }
+    marchers.forEach(place);
+    raf = requestAnimationFrame(step);
+
+    const onTap = (e) => {
+      if (solved) return;
+      e.preventDefault();
+      const r = ov.getBoundingClientRect();
+      const x = e.clientX - r.left; const y = e.clientY - r.top;
+      // a legközelebbi alak kapja a pecsétet; mozgó célpont, ezért a találati kör nagyobb a figuránál
+      let best = null; let bd = size * 0.75;
+      for (const m of marchers) {
+        if (m.out) continue;
+        const d = Math.hypot(m.x + size / 2 - x, m.y + size / 2 - y);
+        if (d < bd) { bd = d; best = m; }
+      }
+      if (!best) return;
+      best.out = true;
+      best.el.classList.add('stamped');
+      const el = best.el;
+      setTimeout(() => el.classList.add('gone'), 650);
+      stamped++;
+      updateCount();
+      sound('clack');
+      if (stamped >= MARCHER_COUNT) {
+        capEl.textContent = '✅ ' + (ev.cleared || 'Betiltva!');
+        ov.classList.add('solved');
+        markSolved(ov, ev);
+      }
+    };
+    ov.addEventListener('pointerdown', onTap);
+    updateCount();
+    return () => {
+      cancelAnimationFrame(raf); clearInterval(capTimer);
+      ov.removeEventListener('pointerdown', onTap);
+      closeOverlay(ov, solved);
+    };
+  }
+
+  const starters = { osszefogas: startOsszefogas, eu_eljaras: startEu, tisza: startTisza, pride: startPride };
 
   function stop() {
     if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } }

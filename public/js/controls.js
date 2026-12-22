@@ -228,53 +228,56 @@
   function capture(el, e) { try { el.setPointerCapture(e.pointerId); } catch (_) {} }
   function bump(el, cls, ms) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms || 400); }
 
-  // Magyarország stilizált körvonala (100×62-es nézetben) és az 5 régió: ÉNy, DNy, közép, ÉK, DK.
-  const HU_OUTLINE = '3,24 9,16 17,13 24,9 33,10 41,7 47,11 53,5 60,4 68,6 76,4 84,7 91,8 97,13 95,20 89,26 86,33 80,40 77,47 70,53 61,55 52,58 44,56 36,57 29,55 22,51 15,47 10,41 6,34';
-  const HU_REGIONS = [
-    { x: 0, y: 0, w: 34, h: 30, lx: 19, ly: 21 },
-    { x: 0, y: 30, w: 34, h: 32, lx: 20, ly: 44 },
-    { x: 34, y: 0, w: 26, h: 62, lx: 47, ly: 37 },
-    { x: 60, y: 0, w: 40, h: 30, lx: 79, ly: 19 },
-    { x: 60, y: 30, w: 40, h: 32, lx: 71, ly: 43 },
-  ];
-  let uid = 0;
-
+  /**
+   * Megyetérkép: a kért 5 megye élénk színű és feliratos, a többi halvány. Egy megye telefonon
+   * csak kb. 20 px, ezért minden koppintás a legközelebbi kiemelt megyének számít – a halvány
+   * megyék annak a színárnyalatát kapják, amelyikhez tartoznak.
+   */
   function makeChoiceMap(ctrl, commit, card, body) {
-    const id = 'hu' + (++uid);
-    const svg = s('svg', { viewBox: '0 0 100 62', class: 'hu-map', preserveAspectRatio: 'xMidYMid meet', role: 'group', 'aria-label': ctrl.label });
-    const defs = s('defs');
-    const cp = s('clipPath', { id });
-    cp.appendChild(s('polygon', { points: HU_OUTLINE }));
-    defs.appendChild(cp);
-    svg.appendChild(defs);
-    svg.appendChild(s('polygon', { points: HU_OUTLINE, class: 'hu-shadow', transform: 'translate(0.8 1.4)' }));
-    const g = s('g', { 'clip-path': `url(#${id})` });
-    const regions = HU_REGIONS.map((r, i) => {
-      const rect = s('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'hu-reg r' + i, 'data-i': i });
-      g.appendChild(rect);
-      return rect;
+    const H = window.NerHungary;
+    const targets = H.resolve(ctrl.values);
+    const svg = s('svg', { viewBox: `0 0 ${H.width} ${H.height}`, class: 'hu-map', preserveAspectRatio: 'xMidYMid meet', role: 'group', 'aria-label': ctrl.label });
+    svg.appendChild(s('polygon', { points: H.outlinePoints, class: 'hu-shadow', transform: 'translate(0.8 1.4)' }));
+    const regs = [];
+    for (const c of H.shapes) {
+      const t = targets.indexOf(c);
+      const i = t >= 0 ? t : H.nearest(targets, c.c.x, c.c.y);
+      const p = s('polygon', { points: c.points, class: `hu-reg r${i} ` + (t >= 0 ? 'target' : 'pale'), 'data-i': i, 'data-county': c.id });
+      if (t >= 0) regs[t] = p;
+      svg.appendChild(p);
+    }
+    svg.appendChild(s('polyline', { points: H.danube, class: 'hu-river' }));
+    svg.appendChild(s('polyline', { points: H.tisza, class: 'hu-river' }));
+    svg.appendChild(s('polygon', { points: H.balaton, class: 'hu-lake' }));
+    svg.appendChild(s('polygon', { points: H.budapest, class: 'hu-bp' }));
+    svg.appendChild(s('polygon', { points: H.outlinePoints, class: 'hu-border' }));
+    // Feliratok a megye közepén; a hosszúak kisebbek, a kilógók beljebb, az egymásra lógók lejjebb kerülnek.
+    const labs = ctrl.values.map((v, i) => {
+      const size = Math.min(7.4, 66 / v.length);
+      const half = v.length * size * 0.33; // becsült fél szélesség
+      return { v, i, size, half, x: Math.max(half, Math.min(H.width - half, targets[i].c.x)), y: targets[i].c.y };
+    }).sort((a, b) => a.y - b.y);
+    labs.forEach((l, k) => {
+      for (const o of labs.slice(0, k)) if (Math.abs(o.x - l.x) < o.half + l.half && l.y - o.y < (o.size + l.size) / 2 + 1) l.y = o.y + (o.size + l.size) / 2 + 1;
     });
-    svg.appendChild(g);
-    // díszítés: Duna, Tisza, Balaton (nem kattintható)
-    svg.appendChild(s('polyline', { points: '41,7 46,12 46,22 45,32 44,44 45,57', class: 'hu-river' }));
-    svg.appendChild(s('polyline', { points: '84,7 78,16 70,24 67,34 66,44 64,55', class: 'hu-river' }));
-    svg.appendChild(s('ellipse', { cx: 27, cy: 33, rx: 7, ry: 2, transform: 'rotate(-28 27 33)', class: 'hu-lake' }));
-    svg.appendChild(s('polygon', { points: HU_OUTLINE, class: 'hu-border' }));
-    HU_REGIONS.forEach((r, i) => {
-      const t = s('text', { x: r.lx, y: r.ly, class: 'hu-lab', 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
-      t.textContent = ctrl.values[i];
+    labs.sort((a, b) => a.i - b.i).forEach((l) => {
+      const t = s('text', { x: l.x, y: l.y, class: 'hu-lab', 'data-i': l.i, 'font-size': l.size, 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
+      t.textContent = l.v;
       svg.appendChild(t);
     });
     body.appendChild(svg);
     svg.addEventListener('pointerdown', (e) => {
-      const r = e.target.closest && e.target.closest('.hu-reg');
-      if (!r) return;
       e.preventDefault();
-      const i = Number(r.getAttribute('data-i'));
-      bump(r, 'hit', 450);
+      const reg = e.target.closest && e.target.closest('.hu-lab, .hu-reg'); // a felirat is a saját megyéjének számít
+      let i;
+      if (reg) i = Number(reg.getAttribute('data-i'));
+      else { // a határon kívül vagy folyóra koppintott: a legközelebbi kiemelt megye
+        const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+        i = H.nearest(targets, p.x, p.y);
+      }
+      bump(regs[i], 'hit', 450);
       commit(i);
     });
-    return {};
   }
 
   function makeChoice(ctrl, commit) {
@@ -301,7 +304,13 @@
       wrap.appendChild(b);
     });
     body.appendChild(wrap);
-    return { el: card, tape, setState() {}, isBusy: () => false, fit() { fitGroup(texts, 16, 8); } };
+    return { el: card, tape, setState() {}, isBusy: () => false,
+      fit() {
+        // ha egy sorban csak olvashatatlanul kicsin férne ki, két sorba törjük (az ikon helyén)
+        wrap.classList.remove('two-line');
+        fitGroup(texts, 16, 9);
+        if (texts.some((t) => t.scrollWidth > t.clientWidth)) { wrap.classList.add('two-line'); fitGroup(texts, 14, 8); }
+      } };
   }
 
   function makeHold(ctrl, commit) {
@@ -427,9 +436,10 @@
   /** Számláló, ami tétlenség után beküldi az értékét (koppintásszám, tekerés). */
   function idleSubmitter(ms, onSubmit) {
     let t = 0;
-    return { kick() { clearTimeout(t); t = setTimeout(onSubmit, ms); }, cancel() { clearTimeout(t); t = 0; }, get pending() { return !!t; } };
+    return { flush() { if (!t) return; clearTimeout(t); t = 0; onSubmit(); }, kick() { clearTimeout(t); t = setTimeout(() => { t = 0; onSubmit(); }, ms); }, cancel() { clearTimeout(t); t = 0; }, get pending() { return !!t; } };
   }
 
+  const TAP_IDLE_MS = 2000; // rövidebb szünet (pl. visszakérdezés) még nem zárja le a számolást
   function makeTapcount(ctrl, commit) {
     const { card, body, tape } = baseCard(ctrl);
     const wrap = h('div', 'tapc');
@@ -437,15 +447,21 @@
     btn.type = 'button';
     btn.setAttribute('aria-label', ctrl.label);
     btn.appendChild(h('span', 'tap-ico', ctrl.icon || '👆'));
-    const cnt = h('div', 'tap-count');
+    // a számláló egyben „Kész” gomb: azonnal beküldi; különben 2 mp szünet után magától megy el
+    const cnt = h('button', 'tap-count');
+    cnt.type = 'button';
+    cnt.setAttribute('aria-label', 'Kész');
     const num = h('b', null, '0');
     cnt.appendChild(num);
-    cnt.appendChild(h('small', null, 'db'));
+    const done = h('small', null, 'KÉSZ');
+    cnt.appendChild(done);
+    cnt.appendChild(h('i', 'tap-idle'));
     wrap.appendChild(btn); wrap.appendChild(cnt);
     body.appendChild(wrap);
     let n = 0; let sentT = 0;
-    const sub = idleSubmitter(1000, () => {
+    const sub = idleSubmitter(TAP_IDLE_MS, () => {
       const v = n; n = 0;
+      cnt.classList.remove('armed');
       if (v > 0) { cnt.classList.add('sent'); commit(v); sentT = setTimeout(() => { cnt.classList.remove('sent'); if (!n) num.textContent = '0'; }, 450); }
     });
     btn.addEventListener('pointerdown', (e) => {
@@ -459,8 +475,10 @@
       const fly = h('span', 'tap-fly', ctrl.icon || '👆');
       wrap.appendChild(fly);
       setTimeout(() => fly.remove(), 600);
+      cnt.classList.remove('armed'); void cnt.offsetWidth; cnt.classList.add('armed'); // a visszaszámláló csík újraindul
       sub.kick();
     });
+    cnt.addEventListener('pointerdown', (e) => { e.preventDefault(); sub.flush(); });
     btn.addEventListener('contextmenu', (e) => e.preventDefault());
     return { el: card, tape, setState() {}, isBusy: () => sub.pending };
   }
