@@ -76,7 +76,7 @@ async function disasterProblems(page, label) {
     const inside = (r, slack = 1) => r.left >= or.left - slack && r.right <= or.right + slack && r.top >= or.top - slack && r.bottom <= or.bottom + slack;
     const tb = ov.querySelector('.ov-title-box').getBoundingClientRect();
     if (!inside(tb)) out.push('címdoboz kilóg');
-    ov.querySelectorAll('.ov-title, .ov-sub, .eu-caption, .ov-count').forEach((e) => { if (e.scrollWidth > e.clientWidth + 1) out.push('levágott szöveg: ' + e.textContent); });
+    ov.querySelectorAll('.ov-title, .ov-sub, .eu-goal, .eu-caption, .ov-count, .pride-caption, .pride-count').forEach((e) => { if (e.scrollWidth > e.clientWidth + 1) out.push('levágott szöveg: ' + e.textContent); });
     ov.querySelectorAll('.eu-star').forEach((s) => {
       const r = s.getBoundingClientRect();
       if (r.width < 44 || r.height < 44) out.push(`kicsi csillag ${s.dataset.n}: ${Math.round(r.width)}px`);
@@ -237,11 +237,19 @@ async function main() {
     await phones[1].waitForSelector('#ov-eu:not(.hidden)');
     await sleep(600);
     allProblems.push(...await shot(phones[1], '07-event-eu-eljaras', false), ...await disasterProblems(phones[1], '07-event-eu-eljaras'));
-    await L.tapStars(phones[1], { touch: true, upTo: 6 });
-    const wrong = (await L.euStars(phones[1])).find((st) => st.n === 10);
+    await L.tapStars(phones[1], { touch: true, upTo: 5 });
+    const wrong = (await L.euStars(phones[1])).find((st) => st.n === 8);
     await L.tapAt(phones[1], wrong.x, wrong.y, true);
     await sleep(120);
     allProblems.push(...await shot(phones[1], '07b-event-eu-eljaras-solving', false));
+    // Budapest Pride: menet közben, majd 4 pecsét után
+    await trig(3, 'pride');
+    await phones[3].waitForSelector('#ov-pride:not(.hidden)');
+    await sleep(2600);
+    allProblems.push(...await shot(phones[3], '21-event-pride', false), ...await disasterProblems(phones[3], '21-event-pride'));
+    await L.stampMarchers(phones[3], { touch: true, max: 4 });
+    await phones[3].screenshot({ path: path.join(OUT, '21b-event-pride-solving.png') });
+    log('  📸 docs/screenshots/21b-event-pride-solving.png');
     // Árad a Tisza: kezdő állapot, majd részben letörölve
     await trig(2, 'tisza');
     await phones[2].waitForSelector('#ov-tisza:not(.hidden)');
@@ -253,6 +261,16 @@ async function main() {
     await L.dragPath(phones[2], pts, true);
     allProblems.push(...await shot(phones[2], '08b-event-tisza-solving', false));
     allProblems.push(...await shot(host, '05-host-play', false));
+
+    // közös katasztrófa a kivetítőn: mindenkinél egyszerre, ketten már elhárították
+    for (const p of phones) await L.clearOwnEvent(p);
+    await waitFor(async () => !(await L.hostView(host)).players.some((p) => p.event), { timeout: 15000, msg: 'események vége' });
+    await host.evaluate(() => window.__nerHost.socket.emit('debug:teamevent', { type: 'pride', duration: 60000 }));
+    await phones[0].waitForSelector('#ov-pride:not(.hidden)');
+    await L.clearOwnEvent(phones[0]); await L.clearOwnEvent(phones[1]);
+    await waitFor(async () => (await L.hostView(host)).teamEvent.cleared === 2, { timeout: 5000, msg: 'két telefon kész' });
+    allProblems.push(...await shot(host, '22-host-team-disaster', false));
+    allProblems.push(...await shot(phones[0], '22b-phone-clock-paused'));
 
     // szint teljesítve
     await host.evaluate(() => window.__nerHost.socket.emit('debug:complete'));
@@ -301,6 +319,12 @@ async function main() {
     for (let i = 0; i < 3; i++) allProblems.push(...await shot(phones[i], sn[i], false), ...await disasterProblems(phones[i], sn[i]));
     await L.tapStars(phones[1], { touch: true, upTo: 4 });
     allProblems.push(...await shot(phones[1], '16b-small-eu-eljaras-solving', false));
+    await L.clearOwnEvent(phones[2]);
+    await waitFor(async () => !(await L.phoneView(phones[2])).event, { timeout: 5000, msg: 'Tisza vége' });
+    await strig(2, 'pride');
+    await phones[2].waitForSelector('#ov-pride:not(.hidden)');
+    await sleep(2600);
+    allProblems.push(...await shot(phones[2], '23-small-pride', false), ...await disasterProblems(phones[2], '23-small-pride'));
     await host.evaluate(() => window.__nerHost.socket.emit('debug:options', { eventRate: 0 }));
     // tablet
     const tab = await L.openPhone(browser, srv.base, { errors, viewport: { width: 768, height: 1024 }, label: 'tablet' });

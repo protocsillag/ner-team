@@ -34,9 +34,10 @@ async function startServer({ contentDir, env = {} } = {}) {
 
 async function launchBrowser() {
   const opts = { headless: true, args: ['--autoplay-policy=no-user-gesture-required'] };
-  try { return await chromium.launch({ ...opts, executablePath: '/usr/bin/google-chrome' }); } catch (e) {
-    try { return await chromium.launch({ ...opts, channel: 'chrome' }); } catch (e2) { return chromium.launch(opts); }
-  }
+  // Linux: rendszer-Chrome; macOS / Windows: telepített Google Chrome; végül a Playwright saját Chromiuma
+  const linuxChrome = '/usr/bin/google-chrome';
+  if (fs.existsSync(linuxChrome)) return chromium.launch({ ...opts, executablePath: linuxChrome });
+  try { return await chromium.launch({ ...opts, channel: 'chrome' }); } catch (e) { return chromium.launch(opts); }
 }
 
 function trackErrors(page, label, errors) {
@@ -125,7 +126,7 @@ const lerp = (a, b, n) => { const pts = []; for (let k = 0; k <= n; k++) pts.pus
  * opts.wrong: szándékosan rossz mozdulat (más opció / más darabszám / más kód / rossz irány).
  * opts.partial: félbehagyott mozdulat (tartás idő előtt elengedve, túl rövid aláírás / tekerés).
  */
-async function gesture(page, ctrl, value, { touch = false, wrong = false, partial = false } = {}) {
+async function gesture(page, ctrl, value, { touch = false, wrong = false, partial = false, confirm = true } = {}) {
   const sel = `[data-control-id="${ctrl.id}"]`;
   const n = ctrl.values ? ctrl.values.length : 0;
   const idx = ctrl.values ? (wrong ? (value + 1) % n : value) : null;
@@ -159,10 +160,11 @@ async function gesture(page, ctrl, value, { touch = false, wrong = false, partia
       const k = Number(ctrl.values[idx]);
       const p = center(await boxOf(page, `${sel} .tap-btn`));
       for (let i = 0; i < k; i++) { if (touch) await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y); await sleep(110); }
+      if (confirm) await tapSel(page, `${sel} .tap-count`, touch); // „Kész” gomb; nélküle 2 mp után magától küldi
       return true;
     }
     case 'drag': {
-      const a = center(await boxOf(page, `${sel} .drag-home`));
+      const a = center(await boxOf(page, `${sel} .drag-home`)); // nem a tárgy: az az előző dobás után még visszafelé csúszhat
       const t = center(await boxOf(page, `${sel} .drop[data-i="${idx}"]`));
       await dragPath(page, lerp(a, t, 10), touch, 20, 80);
       return true;
@@ -255,7 +257,7 @@ async function tapDial(page, id) {
 
 async function activeOverlay(page) {
   return page.evaluate(() => {
-    const ids = ['ov-osszefogas', 'ov-tisza', 'ov-eu'];
+    const ids = ['ov-osszefogas', 'ov-tisza', 'ov-eu', 'ov-pride'];
     for (const id of ids) { const e = document.getElementById(id); if (e && !e.classList.contains('hidden') && !e.classList.contains('clearing')) return id; }
     return null;
   });
@@ -326,7 +328,7 @@ async function tapAt(page, x, y, touch) {
 }
 
 /** A mérföldkövek megkoppintása sorrendben (a még nem teljesítettektől). */
-async function tapStars(page, { touch = true, upTo = 12 } = {}) {
+async function tapStars(page, { touch = true, upTo = 99 } = {}) {
   const stars = await euStars(page);
   for (const s of stars) {
     if (s.done || s.n > upTo) continue;
@@ -349,11 +351,35 @@ async function wipe(page, { touch = true } = {}) {
   await dragPath(page, pts, touch);
 }
 
+/** A Pride-felvonulók adatai (a pulton belül láthatók közül a még le nem pecsételtek). */
+async function marchers(page) {
+  return page.evaluate(() => {
+    const or = document.getElementById('ov-pride').getBoundingClientRect();
+    return [...document.querySelectorAll('#ov-pride .marcher:not(.stamped)')].map((m) => { const r = m.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, right: or.right - r.right, visible: r.left + r.width / 2 > or.left + 4 && r.left + r.width / 2 < or.right - 12 }; });
+  });
+}
+
+/** Felvonulók lepecsételése (mindig a jobb szélhez legközelebbit). max: legfeljebb ennyit. */
+async function stampMarchers(page, { touch = true, max = 99 } = {}) {
+  let n = 0;
+  const t0 = Date.now();
+  while (n < max && Date.now() - t0 < 12000) {
+    const all = await marchers(page);
+    if (!all.length) break;
+    const m = all.filter((x) => x.visible).sort((a, b) => a.right - b.right)[0];
+    if (!m) { await sleep(60); continue; }
+    await tapAt(page, m.x + 2, m.y, touch);
+    if ((await marchers(page)).length < all.length) n++;
+  }
+  return n;
+}
+
 async function clearOwnEvent(page) {
   const ov = await activeOverlay(page);
   if (ov === 'ov-osszefogas') { await flingAll(page, { touch: 'alt' }); return ov; }
   if (ov === 'ov-eu') { await tapStars(page, { touch: true }); return ov; }
   if (ov === 'ov-tisza') { await wipe(page, { touch: true }); return ov; }
+  if (ov === 'ov-pride') { await stampMarchers(page, { touch: true }); return ov; }
   return ov;
 }
 
@@ -365,7 +391,7 @@ function createBots(phones, contentDir) {
   for (const c of content.controls) for (const t of commandTexts(c)) byText.set(t.text, { id: c.id, value: t.value });
   const locks = phones.map(() => new Lock());
   let running = false;
-  const stats = { solved: 0, ops: 0, cleared: 0, readies: 0, unknown: 0, errors: [] };
+  const stats = { solved: 0, ops: 0, cleared: 0, readies: 0, unknown: 0, transitions: 0, errors: [] };
 
   async function findPhone(id) {
     for (let i = 0; i < phones.length; i++) {
@@ -413,6 +439,8 @@ function createBots(phones, contentDir) {
         }
       } catch (e) {
         if (running) {
+          // szintváltás / katasztrófa közben eltűnő vezérlő: várt eset, nem hiba
+          if (/^(nincs elem|nem látható)|Cannot read properties of null|not attached|Timeout \d+ms/.test(String(e.message).replace(/^\S+: (?=Timeout)/, ''))) { stats.transitions++; await sleep(200); continue; }
           let ctx = '';
           try { ctx = await page.evaluate(() => document.body.dataset.screen + '/' + (document.body.dataset.event || '-')); } catch (_) {}
           stats.errors.push(String(e.message).split('\n')[0] + ' [' + ctx + ']');
@@ -433,4 +461,4 @@ function createBots(phones, contentDir) {
 
 function ensureDir(d) { fs.mkdirSync(d, { recursive: true }); return d; }
 
-module.exports = { gesture, MOMENTARY, dragPath, ROOT, sleep, log, startServer, launchBrowser, openHost, openPhone, joinPhone, hostView, phoneView, waitFor, assert, operate, tapDial, activeOverlay, topSign, signsLeft, flingSign, flingAll, euStars, tapAt, tapStars, wipe, clearOwnEvent, createBots, ensureDir, dialAngle };
+module.exports = { gesture, MOMENTARY, dragPath, ROOT, sleep, log, startServer, launchBrowser, openHost, openPhone, joinPhone, hostView, phoneView, waitFor, assert, operate, tapDial, activeOverlay, topSign, signsLeft, flingSign, flingAll, euStars, tapAt, tapStars, marchers, stampMarchers, tapSel, wipe, clearOwnEvent, createBots, ensureDir, dialAngle };

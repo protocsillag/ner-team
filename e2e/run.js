@@ -99,7 +99,7 @@ async function main() {
     await bots.stop();
     const hv1 = await L.hostView(host);
     assert(hv1.stats.completed >= (targetLevel - 1) * (3 * N + 6), 'parancsok teljesítve: ' + hv1.stats.completed);
-    ok(`botok valódi UI-mozdulatokkal teljesítettek ${hv1.stats.completed} parancsot (${bots.stats.ops} mozdulat), elérték a(z) ${hv1.level}. szintet; Kész gomb: ${bots.stats.readies}×; véletlen események: ${hv1.stats.eventsStarted} (host látta: ${sawEvent ? 'igen' : 'nem'}), bot által elhárítva: ${bots.stats.cleared}`);
+    ok(`botok valódi UI-mozdulatokkal teljesítettek ${hv1.stats.completed} parancsot (${bots.stats.ops} mozdulat, ${bots.stats.transitions} szintváltás/katasztrófa miatt megszakadt), elérték a(z) ${hv1.level}. szintet; Kész gomb: ${bots.stats.readies}×; véletlen események: ${hv1.stats.eventsStarted} (host látta: ${sawEvent ? 'igen' : 'nem'}), bot által elhárítva: ${bots.stats.cleared}`);
     if (bots.stats.unknown) log('  ! ismeretlen parancsszöveg: ' + bots.stats.unknown);
     if (bots.stats.errors.length) log('  ! bot-hibák (nem fatális): ' + bots.stats.errors.slice(0, 5).join(' | '));
     const panelSize = await phones[0].$$eval('#panel .card', (l) => l.length);
@@ -107,6 +107,10 @@ async function main() {
 
     // ---- Események ----
     await host.evaluate(() => window.__nerHost.socket.emit('debug:options', { eventRate: 0 }));
+    // a botok katasztrófa közben is megállhatnak: az életerőt visszatöltjük, hogy a mérések tiszta lappal induljanak
+    const fullHealth = async () => { await host.evaluate(() => window.__nerHost.socket.emit('debug:health', { health: 100 })); await waitFor(async () => (await L.hostView(host)).health === 100, { timeout: 3000, msg: 'életerő visszatöltve' }); };
+    log(`  botos játék után: életerő ${hv1.health}, sikertelen katasztrófa ${hv1.stats.eventsFailed}, lejárt parancs ${hv1.stats.failed}`);
+    await fullHealth();
     const ids = [];
     for (const p of phones) ids.push((await L.phoneView(p)).me.id);
     const trigger = (i, type, duration) => host.evaluate(([pid, t, d]) => window.__nerHost.socket.emit('debug:event', { playerId: pid, type: t, duration: d }), [ids[i], type, duration]);
@@ -114,6 +118,7 @@ async function main() {
     await host.evaluate(() => window.__nerHost.socket.emit('debug:options', { cmdTimeScale: 10 }));
     const waitNoEvent = (p) => waitFor(async () => !(await L.phoneView(p)).event, { timeout: 20000, msg: 'esemény vége' });
     for (const p of phones) await waitNoEvent(p);
+    await fullHealth();
     const p0 = phones[0]; const p1 = phones[N > 1 ? 1 : 0];
 
     const blockedPanel = (p, ovId) => p.evaluate((id) => { const c = document.querySelector('#panel .card'); const r = c.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(el && el.closest('#' + id)); }, ovId);
@@ -176,14 +181,24 @@ async function main() {
     assert(await blockedPanel(p0, 'ov-eu'), 'az EU-fagy blokkolja a pultot');
     await host.waitForFunction(() => /EU/.test(document.querySelector('#h-alert').textContent));
     let stars = await L.euStars(p0);
-    assert(stars.length === 12, '12 csillag: ' + stars.length);
+    assert(stars.length === 8, '8 csillag: ' + stars.length);
     assert(stars.every((st) => st.w >= 44 && st.h >= 44), 'csillagok legalább 44 px-esek: ' + stars.map((st) => Math.round(st.w)).join(','));
     const vp0 = p0.viewportSize();
     assert(stars.every((st) => st.x - st.w / 2 >= 0 && st.x + st.w / 2 <= vp0.width && st.y + st.h / 2 <= vp0.height), 'csillagok a képernyőn belül');
+    // egyértelmű cél: nagy utasítás, kiemelt következő csillag, mutató ujj, számláló
+    const eu = () => p0.evaluate(() => { const f = document.querySelector('.eu-finger'); const nx = [...document.querySelectorAll('.eu-star.next')]; const fr = f.getBoundingClientRect(); const nr = nx[0] && nx[0].getBoundingClientRect(); return { goal: document.querySelector('.eu-goal').textContent, goalPx: parseFloat(getComputedStyle(document.querySelector('.eu-goal')).fontSize), next: nx.map((e) => e.dataset.n).join(), count: document.querySelector('.eu-count').textContent, finger: !f.classList.contains('hidden'), dist: nr ? Math.hypot((fr.left + fr.right - nr.left - nr.right) / 2, (fr.top + fr.bottom - nr.top - nr.bottom) / 2) : 999 }; });
+    let g0 = await eu();
+    assert(g0.goal === 'Koppints a csillagokra 1-től 8-ig!' && g0.goalPx >= 20, 'nagy utasítás: ' + JSON.stringify(g0));
+    assert(g0.next === '1' && g0.count === '0 / 8' && g0.finger && g0.dist < 60, 'az ujj az 1-es csillagra mutat: ' + JSON.stringify(g0));
     // rossz sorrend: 1, 2, majd 5 → visszalép egyet, nincs megoldva
     await L.tapStars(p0, { touch: true, upTo: 2 });
     stars = await L.euStars(p0);
     assert(stars.filter((st) => st.done).length === 2, 'két mérföldkő teljesítve');
+    g0 = await eu();
+    assert(g0.next === '3' && g0.count === '2 / 8' && !g0.finger, 'számláló és a következő csillag kiemelése: ' + JSON.stringify(g0));
+    await sleep(2700);
+    g0 = await eu();
+    assert(g0.finger && g0.dist < 60, 'tétlenség után az ujj a 3-asra mutat: ' + JSON.stringify(g0));
     const five = stars.find((st) => st.n === 5);
     await L.tapAt(p0, five.x, five.y, true);
     await sleep(150);
@@ -199,7 +214,7 @@ async function main() {
     await p0.waitForSelector('#ov-eu.hidden', { state: 'attached', timeout: 3000 });
     assert(!(await p0.evaluate(() => document.body.classList.contains('eu-frozen'))), 'kiolvadt a pult');
     assert((await L.hostView(host)).stats.eventsCleared === cleared0 + 1, 'host: EU elhárítva');
-    ok(`EU-eljárás: blokkolja a pultot, 12 ≥44 px-es csillag; rossz sorrend visszavon egyet és nem old meg; sorban koppintva (${tEu} ms) "Források feloldva!", a pult kiolvad`);
+    ok(`EU-eljárás: blokkolja a pultot, 8 ≥44 px-es csillag; rossz sorrend visszavon egyet és nem old meg; sorban koppintva (${tEu} ms) "Források feloldva!", a pult kiolvad`);
 
     // 4. EU-eljárás – egérrel
     await trigger(N > 1 ? 1 : 0, 'eu_eljaras', 40000);
@@ -228,8 +243,77 @@ async function main() {
     await waitFor(async () => !(await evOf(p1)), { timeout: 5000, msg: 'egérrel letörölve' });
     ok('Árad a Tisza: egérrel/pointerrel is letörölhető');
 
-    // 7. Megoldatlan katasztrófa lejár → sebez (mindhárom típus)
-    for (const type of ['osszefogas', 'eu_eljaras', 'tisza']) {
+    // 6b. Budapest Pride – BETILTVA pecsét a mozgó felvonulókra, érintéssel és egérrel
+    for (const [i, touch] of [[0, true], [N > 1 ? 1 : 0, false]]) {
+      const pp = phones[i];
+      cleared0 = (await L.hostView(host)).stats.eventsCleared;
+      await trigger(i, 'pride', 40000);
+      await pp.waitForSelector('#ov-pride:not(.hidden)');
+      assert(await blockedPanel(pp, 'ov-pride'), 'a felvonulás eltakarja a pultot');
+      await host.waitForFunction(() => /Pride/.test(document.querySelector('#h-alert').textContent));
+      assert(/Pecsételd/.test(await pp.textContent('#ov-pride .ov-sub')), 'Pride utasítás');
+      const m0 = await L.marchers(pp);
+      assert(m0.length === 8 && m0.every((m) => m.w >= 64), `8 legalább 64 px-es felvonuló: ${m0.length} db, ${Math.round(m0[0].w)} px`);
+      await sleep(400);
+      const m1 = await L.marchers(pp);
+      assert(m1[0].x > m0[0].x + 10, 'a felvonulók haladnak');
+      // üres helyre (címdoboz) koppintva nincs pecsét
+      const tb = await (await pp.$('#ov-pride .ov-title-box')).boundingBox();
+      await L.tapAt(pp, tb.x + tb.width / 2, tb.y + 10, touch);
+      assert((await L.marchers(pp)).length === 8, 'mellékoppintás nem pecsétel');
+      if (touch) { // aki átér, az balról újra bejön
+        await waitFor(() => pp.evaluate(() => document.querySelector('#ov-pride').classList.contains('crossed')), { timeout: 8000, msg: 'átérő felvonuló' });
+        assert((await L.marchers(pp)).length === 8, 'az átérő visszajön');
+      }
+      const tp = Date.now();
+      assert((await L.stampMarchers(pp, { touch, max: 3 })) === 3, 'három pecsét');
+      assert(/^3 \/ 8/.test(await pp.textContent('#ov-pride .pride-count')), 'Pride számláló');
+      assert(await evOf(pp), 'három pecsét még kevés');
+      await L.stampMarchers(pp, { touch });
+      await waitFor(async () => !(await evOf(pp)), { timeout: 5000, msg: 'Pride betiltva' });
+      assert(/Betiltva/.test(await pp.textContent('#ov-pride .pride-caption')), 'Pride záró felirat');
+      assert((await L.hostView(host)).stats.eventsCleared === cleared0 + 1, 'host: Pride elhárítva');
+      ok(`Budapest Pride: 8 mozgó felvonuló, ${touch ? 'érintéssel' : 'egérrel'} lepecsételhető (${Date.now() - tp} ms), mellékoppintás nem számít`);
+      await pp.waitForSelector('#ov-pride.hidden', { state: 'attached', timeout: 3000 });
+    }
+
+    // 6c. Közös katasztrófa: minden telefonon ugyanaz, egyszerre; áll az óra; telefononként sebez
+    const team = (type, duration) => host.evaluate(([t, d]) => window.__nerHost.socket.emit('debug:teamevent', { type: t, duration: d }), [type, duration]);
+    const barW = (p) => p.evaluate(() => parseFloat(document.querySelector('#cmd-timer').style.width));
+    for (const type of ['pride', 'eu_eljaras', 'osszefogas', 'tisza']) {
+      await team(type, 30000);
+      for (const p of phones) await p.waitForSelector('.overlay:not(.hidden)', { timeout: 3000 });
+      const evs = []; for (const p of phones) evs.push(await evOf(p));
+      assert(evs.every((e) => e && e.type === type && e.startedAt === evs[0].startedAt && e.endsAt === evs[0].endsAt), type + ': minden telefonon azonos típus, kezdet és vég');
+      await host.waitForFunction((n) => new RegExp(`MINDENKI.*0 / ${n}`).test(document.querySelector('#h-alert.team').textContent), N);
+      const w0 = await barW(p0);
+      await sleep(700);
+      assert(Math.abs((await barW(p0)) - w0) < 0.2 && (await p0.isVisible('.cmd-paused')), type + ': áll a parancs órája');
+      await Promise.all(phones.map((p) => L.clearOwnEvent(p)));
+      await waitFor(async () => !(await L.hostView(host)).teamEvent, { timeout: 15000, msg: type + ': mindenki elhárította' });
+      await waitFor(async () => !(await p0.isVisible('.cmd-paused')), { timeout: 3000, msg: 'újra jár az óra' });
+      for (const p of phones) await waitFor(() => p.evaluate(() => !document.querySelector('.overlay:not(.hidden)')), { timeout: 3000, msg: 'overlay eltűnik' });
+    }
+    ok(`közös katasztrófa (mind a 4 típus): ${N} telefonon egyszerre indul, azonos ideig tart, közben áll a parancsok órája, a kivetítő közös eseményként jelzi`);
+    if (N > 1) {
+      // életerő vissza 100-ra, hogy a sebzés pontosan mérhető legyen
+      await fullHealth();
+      await team('eu_eljaras', 5000);
+      await p0.waitForSelector('#ov-eu:not(.hidden)');
+      await L.tapStars(p0, { touch: true });
+      await waitFor(async () => (await L.hostView(host)).players[0].eventResult === 'cleared', { timeout: 3000, msg: 'p0 elhárította' });
+      await p0.waitForSelector('#ov-eu.hidden', { state: 'attached', timeout: 3000 });
+      assert(await p0.isVisible('.cmd-paused'), 'amíg más dolgozik rajta, az óra mindenkinél áll');
+      await waitFor(async () => !(await L.hostView(host)).teamEvent, { timeout: 8000, msg: 'közös katasztrófa lejár' });
+      const per = Math.min(5, Math.max(2, Math.round(25 / N)));
+      const hh = (await L.hostView(host)).health;
+      assert(hh === 100 - (N - 1) * per, `minden le nem küzdött telefon külön sebez: 100 → ${hh} (várt: ${N - 1} × ${per})`);
+      ok(`közös katasztrófa: aki megoldja, az nem sebez; a többi ${N - 1} telefon egyenként ${per}-t (100 → ${hh})`);
+      await fullHealth();
+    }
+
+    // 7. Megoldatlan katasztrófa lejár → sebez (mind a négy típus)
+    for (const type of ['osszefogas', 'eu_eljaras', 'tisza', 'pride']) {
       const hb = await L.hostView(host);
       await trigger(0, type, 2500);
       await p0.waitForSelector('.overlay:not(.hidden)');
@@ -240,7 +324,7 @@ async function main() {
       await waitFor(async () => !(await L.activeOverlay(p0)) && (await p0.evaluate(() => !document.querySelector('.overlay:not(.hidden)'))), { timeout: 3000, msg: type + ' overlay eltűnik' });
     }
     assert(!(await p0.evaluate(() => document.body.classList.contains('eu-frozen'))), 'lejárt EU után kiolvad');
-    ok('megoldatlan katasztrófa (mindhárom) lejártakor sebez, és az overlay eltűnik');
+    ok('megoldatlan katasztrófa (mind a négy) lejártakor sebez, és az overlay eltűnik');
 
     // ---- Tap-to-step a tekerőn ----
     const vd = await L.phoneView(p0);

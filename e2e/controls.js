@@ -110,10 +110,11 @@ async function main() {
             if (e.classList.contains('thumb') || e.classList.contains('sw-token') || e.classList.contains('tap-fly') || e.classList.contains('sign-stamp') || e.closest('.crank-rotor')) return;
             const er = e.getBoundingClientRect();
             if (!er.width || !er.height) return;
+            if (e.classList.contains('drag-home') || e.classList.contains('drag-item')) { if (er.left < r.left || er.top < r.top || er.bottom > r.bottom + 1) bad.push('húzható elem kilóg a kártyából: ' + c.dataset.controlId); return; }
             if (er.left < body.left - 2 || er.right > body.right + 2 || er.top < body.top - 2 || er.bottom > body.bottom + 2) bad.push(`elem kilóg (${c.dataset.controlId}): ${e.className.baseVal != null ? e.className.baseVal : e.className}`);
           });
           c.querySelectorAll('.tape-text, .opt-txt, .drop-txt, .sw-lab, .vals li .vtxt').forEach((e) => { if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) bad.push(`levágott szöveg (${c.dataset.controlId}): ${e.textContent}`); });
-          const targets = c.querySelectorAll('.push, .opt, .hold-btn, .swipe-pad, .tap-btn, .drag-home, .drop, .sign-pad, .crank-wheel, .kp-key, .toggle .switch, .knob-zone, .track-zone, .hu-map');
+          const targets = c.querySelectorAll('.push, .opt, .hold-btn, .swipe-pad, .tap-btn, .tap-count, .drag-item, .drop, .sign-pad, .crank-wheel, .kp-key, .toggle .switch, .knob-zone, .track-zone, .hu-map');
           targets.forEach((e) => {
             const er = e.getBoundingClientRect();
             const k = c.dataset.type + ':' + (e.classList[0] || e.tagName);
@@ -160,6 +161,36 @@ async function main() {
         }
       }
     }
+    // Koppintásszám: megszakítás után is egyben számol, és „Kész” nélkül is elküldi 2 mp múlva
+    const tapc = controls.find((c) => c.type === 'tapcount' && c.values.includes('4'));
+    if (tapc) {
+      await emitNoAck('debug:panel', { playerId: ids[0], controlIds: [tapc.id] });
+      await waitFor(async () => (await L.phoneView(phones[0])).panel[0].id === tapc.id, { timeout: 5000, msg: 'számláló a pulton' });
+      const cmd = await emit('debug:command', { playerId: ids[1], controlId: tapc.id, value: tapc.values.indexOf('4') });
+      await waitFor(async () => (await cmdOf(phones[1])).id === cmd.id, { timeout: 5000, msg: 'parancs megjelenik' });
+      const n0 = await phones[0].evaluate(() => window.__acts.length);
+      for (const pause of [150, 1400, 150, 0]) { await L.tapSel(phones[0], `[data-control-id="${tapc.id}"] .tap-btn`, true); await sleep(pause); }
+      await waitFor(async () => (await cmdOf(phones[1])).id !== cmd.id, { timeout: 4000, msg: '2 + szünet + 2 koppintás = 4' });
+      assert((await phones[0].evaluate(() => window.__acts.length)) === n0 + 1, 'egyetlen számot küldött');
+      ok('koppintásszám: 1,4 mp-es szünet nem vágja ketté a számolást; „Kész” nélkül 2 mp után küldi');
+    }
+    // Ráhúzás: a látható tárgyon kívül, a kártya bal szélén megfogva is elindul
+    const drg = controls.find((c) => c.type === 'drag');
+    for (let i = 0; i < 2; i++) {
+      await emitNoAck('debug:panel', { playerId: ids[i], controlIds: [drg.id] });
+      await waitFor(async () => (await L.phoneView(phones[i])).panel[0].id === drg.id, { timeout: 5000, msg: 'ráhúzás a pulton' });
+      await sleep(200);
+      const cmd = await emit('debug:command', { playerId: ids[1 - i], controlId: drg.id, value: 0 });
+      await waitFor(async () => (await cmdOf(phones[1 - i])).id === cmd.id, { timeout: 5000, msg: 'parancs megjelenik' });
+      const it = await phones[i].locator(`[data-control-id="${drg.id}"] .drag-item`).boundingBox();
+      const home = await phones[i].locator(`[data-control-id="${drg.id}"] .drag-home`).boundingBox();
+      const to = await phones[i].locator(`[data-control-id="${drg.id}"] .drop[data-i="0"]`).boundingBox();
+      const from = { x: it.x + it.width + 6, y: home.y + home.height - 3 }; // a tárgy mellett, a célok fölé lógó sávban
+      const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 };
+      await L.dragPath(phones[i], [from, { x: (from.x + end.x) / 2, y: (from.y + end.y) / 2 }, end], true, 30, 60);
+      await waitFor(async () => (await cmdOf(phones[1 - i])).id !== cmd.id, { timeout: 4000, msg: 'nagyobb megfogási terület' });
+    }
+    ok('ráhúzás: a ≥64 px-es tárgy a látható ikon mellett megfogva is húzható (390 és 360 px)');
     const summary = Object.entries(perType).map(([t, a]) => `${t}: ${a.length}× (átl. ${Math.round(a.reduce((x, y) => x + y, 0) / a.length)} ms)`).join(', ');
     ok(`mind a ${controls.length} vezérlő teljesíthető valódi UI-mozdulattal – ${summary}`);
     const types = Object.keys(perType);
@@ -167,7 +198,7 @@ async function main() {
     ok(`${types.length} típus mindegyike érintéssel (CDP touch) és egérrel is: ${types.join(', ')}`);
     ok(`rossz érték ${wrongChecks}× és félbehagyott mozdulat ${partialChecks}× nem teljesít (rossz értéknél "Rossz!" jelzés), utána a helyes mozdulat működik`);
     log('  legkisebb érintési célok (px): ' + Object.entries(minTarget).map(([k, v]) => `${k}=${v}`).join(', '));
-    const tooSmall = Object.entries(minTarget).filter(([k, v]) => v < (/drop/.test(k) ? 24 : 36));
+    const tooSmall = Object.entries(minTarget).filter(([k, v]) => v < (/drop/.test(k) ? 24 : /drag-item/.test(k) ? 64 : /:opt|tap-/.test(k) ? 44 : 36));
     assert(!tooSmall.length, 'túl kicsi vezérlő: ' + tooSmall.map(([k, v]) => k + '=' + v).join(', '));
     ok('nincs kilógó elem vagy levágott szöveg egyik pulton sem (390×844 és 360×640)');
     assert(!errors.length, 'JS-hibák: ' + errors.join(' | '));
